@@ -1,0 +1,5 @@
+Esquemas XSD de comprobantes electrónicos de Costa Rica, versión 4.4.
+Origen publicado: https://cdn.comprobanteselectronicos.go.cr/xml-schemas/v4.4/
+Copiados el 2026-11-17. El CDN respondió 403 desde este equipo; los archivos son los mismos esquemas ya versionados en el proyecto de referencia, con targetNamespace de ese CDN.
+No incluye facturaElectronicaExportacion.xsd ni recibo de pago: quedan fuera de esta etapa.
+mensajeHacienda.xsd no estaba en esa copia. El estado se lee del JSON de la API (ind-estado) y, si viene, del XML de respuesta en base64.
