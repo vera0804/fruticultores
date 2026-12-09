@@ -116,6 +116,11 @@ export default function DashboardShell({
               >
                 {sidebarCollapsed ? '»' : '«'}
               </button>
+              <img
+                src="/images/Original%20con%20fondo.jpeg"
+                alt=""
+                className="h-9 w-9 shrink-0 rounded-md object-cover"
+              />
               <div className="min-w-0 text-xs font-semibold leading-snug text-lime-700 sm:text-sm">
                 Asociación de Fruticultores de Llano Bonito de León Cortés
               </div>
