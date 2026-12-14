@@ -177,9 +177,9 @@ export default function UsersManagementPage() {
         <div>
           <h1 className="text-lg font-semibold text-lime-800">Gestión de usuarios</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-600">
-            Cree y administre usuarios del cliente según los cupos del plan. El correo no puede repetirse entre
-            usuarios <strong>activos</strong> de distintos clientes; un usuario inactivo puede compartir correo con
-            otro cliente, pero no podrá reactivarse si ya existe un activo con ese correo.
+            Cree y administre los usuarios de la asociación según los cupos de cada rol. El correo no puede
+            repetirse entre usuarios <strong>activos</strong>. Un usuario inactivo deja libre su correo, pero no
+            podrá reactivarse si ya hay un usuario activo con ese mismo correo.
           </p>
           {quotaText ? <p className="mt-2 text-xs text-slate-500">{quotaText}</p> : null}
         </div>
