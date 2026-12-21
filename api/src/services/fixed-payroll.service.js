@@ -6,6 +6,7 @@ const {
   splitSalarySegments,
   lineAmount,
   priceHours,
+  resolveFixedDayKind,
   vacationSnapshot,
   employeeDeductionConcepts,
   settleQuincenaTax,
@@ -169,7 +170,18 @@ async function computeFixedQuincena({
       httpError(`La fecha ${line.work_date} no está en esta quincena.`, 400);
     }
   });
-  const priced = priceHours(inputLines, salaryOnDate);
+  const holidayRes = await db.query(
+    `SELECT name, month, day, year, pay_kind
+     FROM holidays
+     WHERE client_id = $1
+     ORDER BY month, day, year NULLS FIRST, name`,
+    [clientId]
+  );
+  const resolvedLines = inputLines.map((line) => ({
+    ...line,
+    day_kind: resolveFixedDayKind(line, holidayRes.rows),
+  }));
+  const priced = priceHours(resolvedLines, salaryOnDate);
   const bonus = round2(bonusAmount || 0);
   if (bonus < 0) httpError('El bono no puede ser negativo.', 400);
   const gross = round2(base + bonus + priced.hoursAmount);

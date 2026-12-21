@@ -135,7 +135,7 @@ function AssociateDetail({ viewing, readOnly, onToggle, onAffiliation }) {
           <h4 className="font-semibold text-slate-900">{display(viewing.display_name)}</h4>
           <p className="text-xs text-slate-500">
             {viewing.person_type === 'juridico' ? 'Persona jurídica' : 'Persona física'}
-            {viewing.not_associate ? ' · No asociado' : viewing.associate_number ? ` · N.º ${viewing.associate_number}` : ''}
+            {viewing.not_associate ? ' · No asociado' : viewing.associate_number ? ` · Número de asociado ${viewing.associate_number}` : ''}
             {viewing.is_active ? '' : ' · Inactivo'}
           </p>
         </div>
@@ -528,7 +528,7 @@ export default function AssociatesPage({ user }) {
         {
           name: 'Asociados',
           columns: [
-            { header: 'Número', value: (row) => row.associate_number || '' },
+            { header: 'Número de asociado', value: (row) => row.associate_number || '' },
             { header: 'Nombre', value: (row) => row.display_name || '' },
             { header: 'Tipo', value: (row) => (row.not_associate ? 'No asociado' : row.person_type === 'juridico' ? 'Jurídico' : 'Físico') },
             { header: 'Identificación', value: (row) => row.person_type === 'juridico' ? (row.legal_id || '') : (row.national_id || '') },
@@ -1043,7 +1043,7 @@ export default function AssociatesPage({ user }) {
           <thead className="bg-slate-100 text-slate-700">
             <tr>
               <th className="px-3 py-2 text-left">Nombre</th>
-              <th className="px-3 py-2 text-left">N.º</th>
+              <th className="px-3 py-2 text-left">Número de asociado</th>
               <th className="px-3 py-2 text-left">Contacto</th>
               <th className="px-3 py-2 text-left">Tipo</th>
               <th className="px-3 py-2 text-left">Cantidad de fincas</th>

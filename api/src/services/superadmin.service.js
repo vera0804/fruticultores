@@ -7,6 +7,7 @@ const clientLicenseService = require('./client-license.service');
 const superadminPlansService = require('./superadmin-plans.service');
 const assetCategoriesService = require('./asset-categories.service');
 const expenseCategoriesService = require('./expense-categories.service');
+const { seedCostaRicaHolidays } = require('./costa-rica-holidays');
 const { sendWelcomeAdminEmail } = require('./mail.service');
 
 const BCRYPT_ROUNDS = 12;
@@ -452,6 +453,7 @@ async function createClientWithAdmin({
     await db.query(`SELECT set_config('app.tenant_id', $1, true)`, [client.id]);
     await assetCategoriesService.seedDefaultCategories(db, client.id);
     await expenseCategoriesService.seedDefaultCategories(db, client.id);
+    await seedCostaRicaHolidays(db, client.id);
     await db.query(
       `INSERT INTO farms (
          name, client_id, labor_allocation_mode, area_ha_manual, is_active,

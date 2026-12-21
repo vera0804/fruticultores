@@ -6,6 +6,7 @@ const {
   splitSalarySegments,
   incomeTax,
   lineAmount,
+  resolveFixedDayKind,
   priceHours,
   employeeDeductionConcepts,
   settleQuincenaTax,
@@ -84,6 +85,42 @@ describe('planilla fija', () => {
     assert.throws(
       () => priceHours([{ work_date: '2026-08-04', day_kind: 'normal', extra_hours: 0 }], () => salary),
       (err) => err.status === 400
+    );
+  });
+
+  it('el fijo cobra feriado obligatorio y deja el resto como hora extra', () => {
+    const holidays = [
+      { name: 'Virgen de los Ángeles', month: 8, day: 2, year: null, pay_kind: 'no_obligatorio' },
+      { name: 'Día de la Madre', month: 8, day: 15, year: null, pay_kind: 'obligatorio' },
+      { name: 'Jueves Santo', month: 3, day: 25, year: 2027, pay_kind: 'obligatorio' },
+    ];
+    assert.equal(
+      resolveFixedDayKind({ work_date: '2026-08-15', day_kind: 'normal' }, holidays),
+      'holiday'
+    );
+    assert.equal(
+      resolveFixedDayKind({ work_date: '2026-08-02', day_kind: 'holiday' }, holidays),
+      'normal'
+    );
+    assert.equal(
+      resolveFixedDayKind({ work_date: '2026-08-01', day_kind: 'rest' }, holidays),
+      'normal'
+    );
+    assert.equal(
+      resolveFixedDayKind({ work_date: '2026-08-04', day_kind: 'holiday' }, holidays),
+      'normal'
+    );
+    assert.equal(
+      resolveFixedDayKind({ work_date: '2026-08-05', day_kind: 'rest' }, holidays),
+      'rest'
+    );
+    assert.equal(
+      resolveFixedDayKind({ work_date: '2027-03-25', day_kind: 'normal' }, holidays),
+      'holiday'
+    );
+    assert.equal(
+      resolveFixedDayKind({ work_date: '2026-03-25', day_kind: 'holiday' }, holidays),
+      'normal'
     );
   });
 

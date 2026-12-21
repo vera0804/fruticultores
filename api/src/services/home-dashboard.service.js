@@ -1,5 +1,6 @@
 const { pool } = require('../db');
 const { excludeDiscardStock } = require('./fruit-discard');
+const { compareCurrentHarvest } = require('./harvest-estimates.service');
 
 function costaRicaToday() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Costa_Rica' }).format(new Date());
@@ -163,19 +164,6 @@ async function getHomeDashboard({ clientId }) {
      ORDER BY received_on`,
     [clientId, current.from, current.to]
   );
-  const fruits = await pool.query(
-    `SELECT t.name, COUNT(*)::int AS lots, COALESCE(SUM(l.received_kg), 0)::text AS kg
-     FROM fruit_lots l
-     JOIN fruit_types t ON t.id = l.fruit_type_id AND t.client_id = l.client_id
-     WHERE l.client_id = $1
-       AND l.voided_at IS NULL
-       AND l.received_at IS NOT NULL
-       AND l.received_on >= $2::date
-       AND l.received_on <= $3::date
-     GROUP BY t.name
-     ORDER BY SUM(l.received_kg) DESC`,
-    [clientId, current.from, current.to]
-  );
   const calibers = await pool.query(
     `SELECT ln.caliber_name AS name,
             COALESCE(SUM(ln.kilos), 0)::text AS kg,
@@ -218,6 +206,8 @@ async function getHomeDashboard({ clientId }) {
      LIMIT 5`,
     [clientId, current.from, current.to]
   );
+  const harvest = await compareCurrentHarvest({ clientId, today: period.today });
+
   const customers = await pool.query(
     `SELECT p.customer_id AS id,
             MAX(p.customer_name) AS name,
@@ -261,11 +251,11 @@ async function getHomeDashboard({ clientId }) {
     associates: int(directory.rows[0].associates),
     customers: int(directory.rows[0].customers),
     daily: daily.rows.map((row) => ({ date: row.date, kg: num(row.kg) })),
-    fruits: fruits.rows.map((row) => ({ name: row.name, lots: int(row.lots), kg: num(row.kg) })),
     calibers: calibers.rows.map((row) => ({ name: row.name, kg: num(row.kg), amount: num(row.amount) })),
     stock_by_caliber: stockByCaliber.rows.map((row) => ({ name: row.name, kg: num(row.kg) })),
     associates_top: associates.rows.map((row) => ({ id: row.id, name: row.name, lots: int(row.lots), kg: num(row.kg) })),
     customers_top: customers.rows.map((row) => ({ id: row.id, name: row.name, lists: int(row.lists), kg: num(row.kg) })),
+    harvest,
   };
 }
 

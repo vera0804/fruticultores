@@ -565,13 +565,16 @@ function receptionWasteCents(detail) {
   return boxes * WASTE_PER_BOX_CENTS;
 }
 
-function applyReceptionWaste(lines, received, receptionWaste) {
+function applyReceptionWaste(lines, received, receptionWaste, options = {}) {
   const expected = received + receptionWaste;
   if (expected <= 0) httpError('Los kilos recibidos del lote no son válidos.', 400);
   const fruitSum = lines.reduce((sum, line) => sum + line.fruit, 0);
   const surplus = fruitSum - expected;
   if (surplus > MAX_ADJUSTMENT_CENTS) {
-    httpError('El ajuste máximo es de 3 kg. Revise el pesaje.', 400);
+    if (options.allowOverLimit !== true) {
+      httpError('El ajuste máximo es de 3 kg. Revise el pesaje.', 400);
+    }
+    return lines.map((line) => ({ ...line, kilos: line.fruit, waste: 0 }));
   }
   const shortfall = expected - fruitSum;
   const baseFruit = surplus > 0 ? expected : fruitSum;
@@ -821,17 +824,18 @@ async function saveSelection({ clientId, userId, body }) {
         requirePrice: close && notAssociate && !samePrices,
       }),
       received,
-      receptionWasteCents(detail)
+      receptionWasteCents(detail),
+      { allowOverLimit: !close }
     );
     const classified = lines.reduce((sum, line) => sum + line.kilos, 0);
     const fruitSum = lines.reduce((sum, line) => sum + line.fruit, 0);
     const expectedFruit = received + receptionWasteCents(detail);
     const surplus = fruitSum - expectedFruit;
-    if (classified > received) {
+    if (classified > received && (close || surplus <= MAX_ADJUSTMENT_CENTS)) {
       httpError('Los kilos netos superan los kilos del recibo de recepción.', 400);
     }
     const allBoxes = boxNumbers.length === knownBoxes.length;
-    if (!close && surplus > 0) {
+    if (!close && surplus > 0 && surplus <= MAX_ADJUSTMENT_CENTS) {
       httpError('El pesaje supera la recepción. Marque todas las cajas y apruebe el ajuste a roña para guardarlo.', 400);
     }
     let adjustment = null;

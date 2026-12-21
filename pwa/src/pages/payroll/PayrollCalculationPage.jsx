@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { isTenantAdmin } from '../../layouts/dashboardMenuData.js';
 import { listAllWorkers } from '../../services/workers.js';
+import { getLaborEntriesMeta } from '../../services/laborEntries.js';
 import {
   calculatePayrollSlip,
   getPayrollSlip,
@@ -94,6 +95,57 @@ const STATUS_LABEL = {
   cancelada: 'Cancelada',
 };
 
+function holidayOnDate(holidays, iso) {
+  if (!iso) return null;
+  const [year, month, day] = String(iso).split('-').map(Number);
+  if (!year || !month || !day) return null;
+  return holidays.find((row) => row.year === year && row.month === month && row.day === day)
+    || holidays.find((row) => row.year == null && row.month === month && row.day === day)
+    || null;
+}
+
+function fixedDayGuide(iso, holidays) {
+  if (!iso) return null;
+  const holiday = holidayOnDate(holidays, iso);
+  const [year, month, day] = String(iso).split('-').map(Number);
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  const weekend = weekday === 0 || weekday === 6;
+  const cap = weekday >= 1 && weekday <= 4 ? 10 : 8;
+  if (holiday?.pay_kind === 'obligatorio') {
+    return {
+      dayKind: 'holiday',
+      locked: true,
+      placeholder: 'Horas sobre la jornada',
+      text: `${holiday.name}. Pago obligatorio. Si trabajó, se suman 8 horas ordinarias. Anote solo las horas por encima de ${cap}; esas se pagan al triple. Si no trabajó, no agregue el día.`,
+    };
+  }
+  if (weekend) {
+    const prefix = holiday
+      ? `${holiday.name}. Pago no obligatorio. `
+      : `${weekday === 6 ? 'Sábado' : 'Domingo'}. `;
+    return {
+      dayKind: 'normal',
+      locked: true,
+      placeholder: 'Horas trabajadas',
+      text: `${prefix}Anote todas las horas trabajadas. Se pagan a 1,5.`,
+    };
+  }
+  if (holiday) {
+    return {
+      dayKind: 'normal',
+      locked: true,
+      placeholder: `Horas sobre ${cap}`,
+      text: `${holiday.name}. Pago no obligatorio. El día ya va en el salario. Anote solo las horas por encima de ${cap}. Se pagan a 1,5.`,
+    };
+  }
+  return {
+    dayKind: null,
+    locked: false,
+    placeholder: `Horas sobre ${cap}`,
+    text: `Anote solo las horas por encima de ${cap}. La jornada ya va en el salario y esas horas se pagan a 1,5. Si elige descanso, se suman 8 horas ordinarias y las horas de más van al triple.`,
+  };
+}
+
 export default function PayrollCalculationPage({ user }) {
   const [workers, setWorkers] = useState([]);
   const [slips, setSlips] = useState([]);
@@ -123,6 +175,7 @@ export default function PayrollCalculationPage({ user }) {
   const [hourDate, setHourDate] = useState('');
   const [hourKind, setHourKind] = useState('normal');
   const [hourExtra, setHourExtra] = useState('');
+  const [holidays, setHolidays] = useState([]);
   const [slipDetails, setSlipDetails] = useState({});
 
   const readOnly = !isTenantAdmin(user);
@@ -132,6 +185,8 @@ export default function PayrollCalculationPage({ user }) {
     [workers, workerId]
   );
   const isFixed = selectedWorker?.worker_type === 'fijo';
+  const hourGuide = fixedDayGuide(hourDate, holidays);
+  const hourKindLocked = Boolean(hourGuide?.locked);
 
   const slipListParams = useMemo(() => {
     const p = {};
@@ -168,6 +223,19 @@ export default function PayrollCalculationPage({ user }) {
   useEffect(() => {
     loadWorkers();
   }, [loadWorkers]);
+
+  useEffect(() => {
+    getLaborEntriesMeta()
+      .then((meta) => setHolidays(Array.isArray(meta?.holidays) ? meta.holidays : []))
+      .catch(() => setHolidays([]));
+  }, []);
+
+  useEffect(() => {
+    const guide = fixedDayGuide(hourDate, holidays);
+    if (!guide) return;
+    if (guide.dayKind) setHourKind(guide.dayKind);
+    else setHourKind((current) => (current === 'holiday' ? 'normal' : current));
+  }, [hourDate, holidays]);
 
   useEffect(() => {
     loadSlips();
@@ -377,37 +445,46 @@ export default function PayrollCalculationPage({ user }) {
               </label>
               <div className="text-sm md:col-span-2">
                 <span className="mb-1 block font-medium">Horas adicionales y feriados</span>
+                <p className="mb-2 text-xs leading-relaxed text-slate-600">
+                  {hourGuide?.text || 'El salario ya incluye 10 horas de lunes a jueves y 8 el viernes. Agregue un día solo si trabajó de más, un sábado, un domingo o un feriado obligatorio.'}
+                </p>
                 <div className="flex flex-wrap items-end gap-2">
                   <input type="date" value={hourDate} onChange={(e) => setHourDate(e.target.value)} className="rounded-lg border border-slate-300 px-2 py-2" />
-                  <select value={hourKind} onChange={(e) => setHourKind(e.target.value)} className="rounded-lg border border-slate-300 px-2 py-2">
+                  <select
+                    value={hourKind}
+                    onChange={(e) => setHourKind(e.target.value)}
+                    disabled={hourKindLocked}
+                    className="rounded-lg border border-slate-300 px-2 py-2 disabled:bg-slate-100"
+                  >
+                    {hourKind === 'holiday' ? <option value="holiday">Feriado</option> : null}
                     <option value="normal">Día normal</option>
-                    <option value="holiday">Feriado</option>
-                    <option value="rest">Descanso</option>
+                    {hourKind === 'holiday' ? null : <option value="rest">Descanso</option>}
                   </select>
                   <input
                     inputMode="decimal"
                     value={hourExtra}
                     onChange={(e) => setHourExtra(e.target.value)}
-                    placeholder="Horas extras"
-                    className="w-28 rounded-lg border border-slate-300 px-2 py-2"
+                    placeholder={hourGuide?.placeholder || 'Horas extras'}
+                    className="w-40 rounded-lg border border-slate-300 px-2 py-2"
                   />
                   <button
                     type="button"
                     className="rounded-lg border border-lime-700 px-3 py-2 text-sm font-medium text-lime-800"
                     onClick={() => {
                       const hours = hourExtra.trim() === '' ? 0 : Number(String(hourExtra).replace(',', '.'));
+                      const kind = hourGuide?.dayKind || hourKind;
                       if (!hourDate || !Number.isFinite(hours) || hours < 0) {
                         setFormError('Indique la fecha y las horas extras.');
                         return;
                       }
-                      if (hourKind === 'normal' && hours <= 0) {
+                      if (kind === 'normal' && hours <= 0) {
                         setFormError('En un día normal indique las horas extras.');
                         return;
                       }
                       setFormError('');
                       setHourLines((rows) => [...rows.filter((row) => row.work_date !== hourDate), {
                         work_date: hourDate,
-                        day_kind: hourKind,
+                        day_kind: kind,
                         extra_hours: hours,
                       }]);
                       setHourExtra('');
@@ -458,8 +535,8 @@ export default function PayrollCalculationPage({ user }) {
 
           {isFixed ? (
             <p className="text-sm text-slate-700 md:col-span-2">
-              El salario sale de la ficha, con la vigencia de cada día. En feriado o descanso el sistema suma 8 horas
-              ordinarias como recargo. El aguinaldo es un apartado y no se resta del neto.
+              El salario mensual ya incluye 10 horas de lunes a jueves y 8 el viernes. En feriado obligatorio o descanso
+              se suman 8 horas ordinarias. El aguinaldo es un apartado y no se resta del neto.
             </p>
           ) : null}
 

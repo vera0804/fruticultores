@@ -781,6 +781,13 @@ async function getMeta({ clientId }) {
     ),
     pool.query(`SELECT id, name FROM labor_types WHERE is_active = true ORDER BY name ASC`),
   ]);
+  const holidays = await pool.query(
+    `SELECT name, month, day, year, pay_kind
+     FROM holidays
+     WHERE client_id = $1
+     ORDER BY month, day, year NULLS FIRST, name`,
+    [clientId]
+  );
 
   return {
     farms: farms.rows,
@@ -791,6 +798,13 @@ async function getMeta({ clientId }) {
     })),
     laborTypes: laborTypes.rows,
     units: ['hora'],
+    holidays: holidays.rows.map((row) => ({
+      name: row.name,
+      month: Number(row.month),
+      day: Number(row.day),
+      year: row.year == null ? null : Number(row.year),
+      pay_kind: row.pay_kind,
+    })),
   };
 }
 

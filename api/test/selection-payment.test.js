@@ -69,6 +69,18 @@ describe('pago de la selección', () => {
     );
   });
 
+  it('guarda el avance cuando el excedente supera 3 kg', () => {
+    const weighed = applyReceptionWaste(
+      [line('supremo', 'Supremo', 3501)],
+      3100,
+      100,
+      { allowOverLimit: true }
+    );
+    assert.equal(weighed[0].fruit, 3501);
+    assert.equal(weighed[0].kilos, 3501);
+    assert.equal(weighed[0].waste, 0);
+  });
+
   it('sin excedente reparte la merma una sola vez', () => {
     const weighed = applyReceptionWaste(
       [line('supremo', 'Supremo', 1600), line('extra', 'Extra', 1600)],

@@ -267,7 +267,168 @@ async function getPeriodDetail({ periodId, clientId }) {
     associates_with_kilos: associatesWithKilos.length,
     associates_without_kilos: associates.length - associatesWithKilos.length,
     associates,
+    comparison: await comparePeriod({ clientId, period }),
   };
+}
+
+const HARVEST_ALERT_DAYS = 15;
+
+function costaRicaToday() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Costa_Rica' }).format(new Date());
+}
+
+function daysFrom(today, date) {
+  const [y1, m1, d1] = String(today).split('-').map(Number);
+  const [y2, m2, d2] = String(date).split('-').map(Number);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+}
+
+function periodStatus(today, startsOn, endsOn) {
+  if (today < startsOn) return 'upcoming';
+  if (today > endsOn) return 'closed';
+  return 'open';
+}
+
+function percentOf(real, projected) {
+  if (projected == null || projected <= 0) return null;
+  return Math.round((real / projected) * 1000) / 10;
+}
+
+async function comparePeriod({ clientId, period, today = costaRicaToday() }) {
+  const fruit = await pool.query(
+    `SELECT id
+     FROM fruit_types
+     WHERE client_id = $1 AND is_system = true
+     ORDER BY created_at
+     LIMIT 1`,
+    [clientId]
+  );
+  const estimates = await pool.query(
+    `SELECT e.scope,
+            e.associate_id,
+            e.kilos::text AS kilos,
+            COALESCE(
+              NULLIF(btrim(CASE WHEN a.person_type = 'juridico' THEN a.legal_name ELSE a.full_name END), ''),
+              'Asociado sin nombre'
+            ) AS display_name,
+            NULLIF(btrim(a.associate_number), '') AS associate_number,
+            a.not_associate
+     FROM harvest_estimates e
+     LEFT JOIN associates a ON a.id = e.associate_id AND a.client_id = e.client_id
+     WHERE e.client_id = $1
+       AND e.period_id = $2
+       AND e.scope IN ('general', 'associate')`,
+    [clientId, period.id]
+  );
+  const received = fruit.rows[0]
+    ? await pool.query(
+      `SELECT l.associate_id,
+              COALESCE(
+                NULLIF(btrim(CASE WHEN a.person_type = 'juridico' THEN a.legal_name ELSE a.full_name END), ''),
+                'Asociado sin nombre'
+              ) AS display_name,
+              NULLIF(btrim(a.associate_number), '') AS associate_number,
+              a.not_associate,
+              COALESCE(SUM(l.received_kg), 0)::text AS kg
+       FROM fruit_lots l
+       JOIN associates a ON a.id = l.associate_id AND a.client_id = l.client_id
+       WHERE l.client_id = $1
+         AND l.voided_at IS NULL
+         AND l.received_at IS NOT NULL
+         AND l.fruit_type_id = $2
+         AND l.received_on >= $3::date
+         AND l.received_on <= $4::date
+       GROUP BY l.associate_id, a.person_type, a.legal_name, a.full_name, a.associate_number, a.not_associate`,
+      [clientId, fruit.rows[0].id, period.starts_on, period.ends_on]
+    )
+    : { rows: [] };
+
+  const receivedById = new Map(received.rows.map((row) => [row.associate_id, row]));
+  const byAssociate = new Map();
+  for (const row of estimates.rows) {
+    if (row.scope !== 'associate' || !row.associate_id) continue;
+    byAssociate.set(row.associate_id, {
+      associate_id: row.associate_id,
+      display_name: row.display_name,
+      associate_number: row.associate_number || null,
+      not_associate: row.not_associate === true,
+      projected_kg: roundKilos(row.kilos),
+      received_kg: 0,
+    });
+  }
+  for (const row of received.rows) {
+    const current = byAssociate.get(row.associate_id);
+    const receivedKg = roundKilos(row.kg);
+    if (current) {
+      current.received_kg = receivedKg;
+      continue;
+    }
+    if (receivedKg <= 0) continue;
+    byAssociate.set(row.associate_id, {
+      associate_id: row.associate_id,
+      display_name: row.display_name,
+      associate_number: row.associate_number || null,
+      not_associate: row.not_associate === true,
+      projected_kg: null,
+      received_kg: receivedKg,
+    });
+  }
+
+  const associates = [...byAssociate.values()]
+    .map((row) => {
+      const difference = row.projected_kg == null ? null : roundKilos(row.received_kg - row.projected_kg);
+      return {
+        ...row,
+        difference_kg: difference,
+        percent: percentOf(row.received_kg, row.projected_kg),
+      };
+    })
+    .sort((left, right) => left.display_name.localeCompare(right.display_name, 'es'));
+
+  const general = estimates.rows.find((row) => row.scope === 'general');
+  const projectedKg = general ? roundKilos(general.kilos) : null;
+  const receivedKg = roundKilos(received.rows.reduce((sum, row) => sum + Number(row.kg), 0));
+  const status = periodStatus(today, period.starts_on, period.ends_on);
+  const daysRemaining = daysFrom(today, period.ends_on);
+  const behind = associates
+    .filter((row) => row.projected_kg != null && row.projected_kg > 0 && row.received_kg < row.projected_kg)
+    .map((row) => ({
+      ...row,
+      missing_kg: roundKilos(row.projected_kg - row.received_kg),
+    }))
+    .sort((left, right) => right.missing_kg - left.missing_kg || left.display_name.localeCompare(right.display_name, 'es'));
+
+  return {
+    period_id: period.id,
+    name: period.name || null,
+    starts_on: period.starts_on,
+    ends_on: period.ends_on,
+    today,
+    status,
+    days_remaining: daysRemaining,
+    projected_kg: projectedKg,
+    received_kg: receivedKg,
+    difference_kg: projectedKg == null ? null : roundKilos(receivedKg - projectedKg),
+    percent: percentOf(receivedKg, projectedKg),
+    alert: status === 'open' && daysRemaining <= HARVEST_ALERT_DAYS && behind.length > 0,
+    alert_associates: status === 'open' && daysRemaining <= HARVEST_ALERT_DAYS ? behind : [],
+    associates,
+  };
+}
+
+async function compareCurrentHarvest({ clientId, today = costaRicaToday() }) {
+  const res = await pool.query(
+    `SELECT id, name, starts_on::text AS starts_on, ends_on::text AS ends_on
+     FROM harvest_estimate_periods
+     WHERE client_id = $1
+       AND starts_on <= $2::date
+       AND ends_on >= $2::date
+     ORDER BY starts_on
+     LIMIT 1`,
+    [clientId, today]
+  );
+  if (!res.rows[0]) return null;
+  return comparePeriod({ clientId, period: res.rows[0], today });
 }
 
 async function listPeriods({ clientId }) {
@@ -533,6 +694,7 @@ module.exports = {
   updatePeriod,
   deletePeriod,
   getPeriodDetail,
+  compareCurrentHarvest,
   saveGeneral,
   saveAssociate,
   saveFarm,

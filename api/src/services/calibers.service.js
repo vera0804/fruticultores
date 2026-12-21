@@ -7,6 +7,7 @@ const AVOCADO_CALIBER_CATALOG = [
   'Super Extra',
   'Extra',
   'Extra 1',
+  'Extra 1 feo',
   'Extra 2',
   'Primera',
   'Segunda',

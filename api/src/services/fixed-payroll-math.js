@@ -147,6 +147,26 @@ function lineAmount(gross, pct) {
   return round2((Number(gross) * Number(pct || 0)) / 100);
 }
 
+function resolveFixedDayKind(line, holidays) {
+  const date = String(line.work_date || '').slice(0, 10);
+  const { year, month, day } = parseIso(date);
+  if (!year || !month || !day) {
+    const err = new Error('Indique la fecha del día adicional.');
+    err.status = 400;
+    throw err;
+  }
+  const list = Array.isArray(holidays) ? holidays : [];
+  const sameDay = (row) => Number(row.month) === month && Number(row.day) === day;
+  const holiday = list.find((row) => sameDay(row) && Number(row.year) === year)
+    || list.find((row) => sameDay(row) && (row.year == null || row.year === ''))
+    || null;
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  const weekend = weekday === 0 || weekday === 6;
+  if (holiday && holiday.pay_kind === 'obligatorio') return 'holiday';
+  if (weekend || (holiday && holiday.pay_kind === 'no_obligatorio')) return 'normal';
+  return String(line.day_kind || '').trim() === 'rest' ? 'rest' : 'normal';
+}
+
 function priceHours(lines, salaryOnDate) {
   const seen = new Set();
   let hoursAmount = 0;
@@ -273,6 +293,7 @@ module.exports = {
   splitSalarySegments,
   incomeTax,
   lineAmount,
+  resolveFixedDayKind,
   priceHours,
   vacationEarnedDays,
   vacationSnapshot,

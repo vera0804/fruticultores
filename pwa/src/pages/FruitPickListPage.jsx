@@ -120,7 +120,7 @@ function emptySalida() {
 }
 
 const CALIBER_ORDER = [
-  'Supremo', 'Super Extra', 'Extra', 'Extra 1', 'Extra 2', 'Primera', 'Segunda', 'Tercera', 'Cuarta',
+  'Supremo', 'Super Extra', 'Extra', 'Extra 1', 'Extra 1 feo', 'Extra 2', 'Primera', 'Segunda', 'Tercera', 'Cuarta',
   'Canica', 'Roña Grande', 'Roña Pequeña', 'Primera Criollo', 'Segunda Criollo', 'Tercera Criollo',
   'Morado', 'Maduro', 'Desecho',
 ];

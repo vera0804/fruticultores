@@ -403,7 +403,7 @@ function ReceptionDocument({ reception, printRequest, labelsOnly = false }) {
         <TicketRow label="Fecha y hora" value={when} />
         <TicketRow label="Fruta" value={reception.fruit_name} />
         <TicketRow label="Asociado" value={associate} />
-        {reception.associate_number ? <TicketRow label="Código" value={reception.associate_number} /> : null}
+        {reception.associate_number ? <TicketRow label="Número de asociado" value={reception.associate_number} /> : null}
         <TicketRow label="Responsable" value={reception.responsible_name} />
         <TicketRow label="Cajas" value={reception.box_count} />
         <TicketRow label="Cajas de" value={boxOwnerLabel(reception.box_owner)} />
@@ -411,8 +411,6 @@ function ReceptionDocument({ reception, printRequest, labelsOnly = false }) {
         {reception.weight_mode ? (
           <>
             <TicketRow label="Peso bruto" value={`${reception.gross_kg} kg`} />
-            <TicketRow label="Peso de las cajas" value={`${reception.tare_kg} kg`} />
-            <TicketRow label="Merma" value={`${reception.waste_kg} kg`} />
             <TicketRow label="Peso neto" value={`${reception.received_kg} kg`} />
           </>
         ) : (
@@ -887,7 +885,7 @@ export default function FruitReceptionPage({ user }) {
           { header: 'Código', value: (row) => row.lot_number || '' },
           { header: 'Fruta', value: (row) => row.fruit_name || '' },
           { header: 'Asociado', value: (row) => row.associate_name || '' },
-          { header: 'Código de asociado', value: (row) => row.associate_number || '' },
+          { header: 'Número de asociado', value: (row) => row.associate_number || '' },
           { header: 'Cantidad', value: (row) => quantityText(row) },
           { header: 'Cajas', value: (row) => row.box_count ?? '' },
           { header: 'Cajas de', value: (row) => boxOwnerLabel(row.box_owner) },
@@ -945,7 +943,7 @@ export default function FruitReceptionPage({ user }) {
           </label>
           <label className="block text-sm">
             <span className="mb-1 block text-xs text-slate-500">Asociado</span>
-            <input value={filters.associate} onChange={(e) => setFilter('associate', e.target.value)} placeholder="Nombre o código" className={INPUT_CLASS} />
+            <input value={filters.associate} onChange={(e) => setFilter('associate', e.target.value)} placeholder="Nombre o número" className={INPUT_CLASS} />
           </label>
           <label className="block text-sm">
             <span className="mb-1 block text-xs text-slate-500">Responsable</span>
@@ -1085,7 +1083,7 @@ export default function FruitReceptionPage({ user }) {
                 setAssociateOpen(true);
               }}
               onFocus={() => setAssociateOpen(true)}
-              placeholder="Nombre o código"
+              placeholder="Nombre o número"
               autoComplete="off"
               className={INPUT_CLASS}
             />

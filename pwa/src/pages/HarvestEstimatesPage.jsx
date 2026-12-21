@@ -222,6 +222,105 @@ function PeriodForm({ form, setForm, busy, onSubmit, onCancel }) {
   );
 }
 
+function formatKgOrDash(value) {
+  if (value == null || value === '') return '—';
+  return `${formatKg(value)} kg`;
+}
+
+function signedKg(value) {
+  if (value == null || value === '') return '—';
+  const number = Number(value);
+  if (!Number.isFinite(number) || number === 0) return `${formatKg(0)} kg`;
+  const sign = number > 0 ? '+' : '−';
+  return `${sign}${formatKg(Math.abs(number))} kg`;
+}
+
+function HarvestComparison({ comparison }) {
+  if (!comparison) return null;
+  const note = comparison.status === 'open'
+    ? 'Este periodo sigue abierto. El real cambia con cada recepción.'
+    : comparison.status === 'closed'
+      ? 'Periodo cerrado. El real queda con el neto recibido hasta la fecha final.'
+      : 'Este periodo todavía no empieza. El real se llena cuando entren las recepciones.';
+  return (
+    <section className="border-b border-slate-100 px-5 py-4">
+      <h3 className="text-sm font-semibold text-slate-800">Proyectado y real</h3>
+      <p className="mt-1 text-xs text-slate-500">{note} El real es el neto de recepción de aguacate.</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-4">
+        <div>
+          <p className="text-xs uppercase tracking-wide text-slate-500">Proyectado</p>
+          <p className="mt-1 text-lg font-semibold text-slate-900">{formatKgOrDash(comparison.projected_kg)}</p>
+        </div>
+        <div>
+          <p className="text-xs uppercase tracking-wide text-slate-500">Real</p>
+          <p className="mt-1 text-lg font-semibold text-slate-900">{formatKgOrDash(comparison.received_kg)}</p>
+        </div>
+        <div>
+          <p className="text-xs uppercase tracking-wide text-slate-500">Diferencia</p>
+          <p className={`mt-1 text-lg font-semibold ${Number(comparison.difference_kg) < 0 ? 'text-amber-800' : 'text-slate-900'}`}>
+            {signedKg(comparison.difference_kg)}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs uppercase tracking-wide text-slate-500">Avance</p>
+          <p className="mt-1 text-lg font-semibold text-slate-900">
+            {comparison.percent == null ? '—' : `${formatKg(comparison.percent)} %`}
+          </p>
+        </div>
+      </div>
+      {comparison.alert ? (
+        <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+          <p className="font-medium">
+            {comparison.days_remaining === 0
+              ? 'Hoy cierra el periodo y hay asociados por debajo de lo proyectado.'
+              : `Faltan ${comparison.days_remaining} días para el cierre y hay asociados por debajo de lo proyectado.`}
+          </p>
+          <ul className="mt-2 space-y-1">
+            {comparison.alert_associates.map((row) => (
+              <li key={row.associate_id}>
+                {(row.associate_number ? `${row.associate_number} · ` : '') + row.display_name}
+                {`: faltan ${formatKg(row.missing_kg)} kg (${formatKg(row.received_kg)} de ${formatKg(row.projected_kg)}).`}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <div className="mt-4 overflow-x-auto">
+        <table className="min-w-full text-sm">
+          <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+            <tr>
+              <th className="py-2 pr-3 font-medium">Número</th>
+              <th className="py-2 pr-3 font-medium">Asociado</th>
+              <th className="py-2 pr-3 text-right font-medium">Proyectado</th>
+              <th className="py-2 pr-3 text-right font-medium">Real</th>
+              <th className="py-2 pr-3 text-right font-medium">Diferencia</th>
+              <th className="py-2 text-right font-medium">Avance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {comparison.associates.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="py-3 text-slate-500">Todavía no hay proyección ni recepciones en este periodo.</td>
+              </tr>
+            ) : comparison.associates.map((row) => (
+              <tr key={row.associate_id} className="border-t border-slate-100">
+                <td className="py-2 pr-3">{row.associate_number || '—'}</td>
+                <td className="py-2 pr-3">{row.display_name}</td>
+                <td className="py-2 pr-3 text-right tabular-nums">{formatKgOrDash(row.projected_kg)}</td>
+                <td className="py-2 pr-3 text-right tabular-nums">{formatKgOrDash(row.received_kg)}</td>
+                <td className={`py-2 pr-3 text-right tabular-nums ${Number(row.difference_kg) < 0 ? 'text-amber-800' : ''}`}>
+                  {signedKg(row.difference_kg)}
+                </td>
+                <td className="py-2 text-right tabular-nums">{row.percent == null ? '—' : `${formatKg(row.percent)} %`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 export default function HarvestEstimatesPage({ user }) {
   const readOnly = !isTenantAdmin(user);
   const [periods, setPeriods] = useState([]);
@@ -620,6 +719,8 @@ export default function HarvestEstimatesPage({ user }) {
                 ) : null}
               </div>
 
+              <HarvestComparison comparison={detail.comparison} />
+
               <div className="px-5 py-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
@@ -629,7 +730,7 @@ export default function HarvestEstimatesPage({ user }) {
                   <input
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Nombre o código"
+                    placeholder="Nombre o número"
                     className="h-8 w-full rounded-md border border-slate-300 px-2 text-sm sm:w-56"
                   />
                 </div>

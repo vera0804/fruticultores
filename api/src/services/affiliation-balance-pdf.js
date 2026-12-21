@@ -56,7 +56,7 @@ function buildAffiliationBalancePdf(statement) {
 
     const meta = [
       ['Asociado', statement.associate_name],
-      ...(statement.associate_number ? [['Código de asociado', statement.associate_number]] : []),
+      ...(statement.associate_number ? [['Número de asociado', statement.associate_number]] : []),
       ['Identificación', statement.associate_id_number || '—'],
       ['Fecha', formatDate(statement.statement_date)],
       ['Afiliado desde', formatDate(statement.affiliated_on)],

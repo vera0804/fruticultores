@@ -57,7 +57,7 @@ function buildSelectionPdf(receipt) {
       ['Fecha y hora', `${formatDate(receipt.receipt_date)} ${receipt.receipt_time || ''}`.trim()],
       ...(receipt.edited_date ? [['Edición', `${formatDate(receipt.edited_date)} ${receipt.edited_time || ''}`.trim()]] : []),
       ['Asociado', receipt.associate_name],
-      ...(receipt.associate_number ? [['Código de asociado', receipt.associate_number]] : []),
+      ...(receipt.associate_number ? [['Número de asociado', receipt.associate_number]] : []),
       ['Identificación', receipt.associate_id_number || '—'],
       ['Lote', receipt.lot_number],
       ['Fruta', receipt.fruit_name],

@@ -156,6 +156,45 @@ export default function HomeDashboard({ userName, onOpen }) {
         <p className="mt-1 text-sm text-slate-600">{sentenceStart(data.period.label)}. Los gráficos comparan este mes con el anterior.</p>
       </div>
 
+      {data.harvest ? (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-lime-800">Cosecha del periodo</h3>
+              <p className="mt-1 text-xs text-slate-500">
+                {(data.harvest.name ? `${data.harvest.name}. ` : '')}
+                Proyectado contra el neto de recepción de aguacate. El real cambia con cada recepción.
+              </p>
+            </div>
+            <button type="button" onClick={() => onOpen('Estimación de cosecha')} className="text-xs font-semibold text-lime-800 underline">
+              Ver estimación
+            </button>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <Kpi label="Proyectado" value={data.harvest.projected_kg == null ? '—' : `${fmtKg(data.harvest.projected_kg)} kg`} />
+            <Kpi label="Real" value={`${fmtKg(data.harvest.received_kg)} kg`} />
+            <Kpi label="Avance" value={data.harvest.percent == null ? '—' : `${fmtKg(data.harvest.percent)} %`} />
+          </div>
+          {data.harvest.alert ? (
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-950">
+              <p className="font-medium">
+                {data.harvest.days_remaining === 0
+                  ? 'Hoy cierra el periodo y estos asociados no han llegado a lo proyectado.'
+                  : `Faltan ${data.harvest.days_remaining} días para el cierre y estos asociados no han llegado a lo proyectado.`}
+              </p>
+              <ul className="mt-2 space-y-1">
+                {data.harvest.alert_associates.map((row) => (
+                  <li key={row.associate_id}>
+                    {(row.associate_number ? `${row.associate_number} · ` : '') + row.display_name}
+                    {`: faltan ${fmtKg(row.missing_kg)} kg. Van ${fmtKg(row.received_kg)} de ${fmtKg(row.projected_kg)}.`}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Kilos recibidos" value={`${fmtKg(data.reception.kg)} kg`} hint={`${data.reception.lots} recepciones · ${data.reception.boxes} cajas`} onClick={() => onOpen('Recepción de fruta')} />
         <Kpi label="Por clasificar" value={String(data.pending_classification)} hint="Lotes sin recibo de selección" onClick={() => onOpen('Selección de fruta')} />
@@ -208,20 +247,11 @@ export default function HomeDashboard({ userName, onOpen }) {
         </section>
       </div>
 
-      {data.fruits?.length || data.stock_by_caliber?.length ? (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h3 className="mb-3 text-sm font-semibold text-lime-800">Recepción por fruta</h3>
-            <HorizontalBars
-              rows={(data.fruits || []).map((row) => ({ name: row.name, kg: row.kg, detail: `${row.lots} lotes` }))}
-              empty="Sin recepciones este mes."
-            />
-          </section>
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h3 className="mb-3 text-sm font-semibold text-lime-800">Inventario disponible por calibre</h3>
-            <HorizontalBars rows={data.stock_by_caliber || []} empty="No hay fruta disponible." />
-          </section>
-        </div>
+      {data.stock_by_caliber?.length ? (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <h3 className="mb-3 text-sm font-semibold text-lime-800">Inventario disponible por calibre</h3>
+          <HorizontalBars rows={data.stock_by_caliber} empty="No hay fruta disponible." />
+        </section>
       ) : null}
 
       <p className="text-xs text-slate-500">

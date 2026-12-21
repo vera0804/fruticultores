@@ -57,6 +57,26 @@ function historyNote(row) {
   return parts.join(' · ');
 }
 
+const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'setiembre', 'octubre', 'noviembre', 'diciembre'];
+
+function holidayLabel(row) {
+  const date = `${row.day} de ${MONTHS[row.month - 1] || ''}`;
+  return row.year ? `${date} de ${row.year}` : date;
+}
+
+function payKindLabel(kind) {
+  return kind === 'obligatorio' ? 'Pago obligatorio' : 'Pago no obligatorio';
+}
+
+function holidayOnDate(holidays, iso) {
+  if (!iso) return null;
+  const [year, month, day] = String(iso).split('-').map(Number);
+  if (!year || !month || !day) return null;
+  return holidays.find((row) => row.year === year && row.month === month && row.day === day)
+    || holidays.find((row) => row.year == null && row.month === month && row.day === day)
+    || null;
+}
+
 function buildDates(fromDate, toDate) {
   if (!fromDate || !toDate || fromDate > toDate) return [];
   const out = [];
@@ -73,6 +93,7 @@ export default function LaborEntriesPage({ user }) {
   const readOnly = !isTenantAdmin(user);
   const [rows, setRows] = useState([]);
   const [workers, setWorkers] = useState([]);
+  const [holidays, setHolidays] = useState([]);
   const [summary, setSummary] = useState([]);
   const [filters, setFilters] = useState({ fromDate: '', toDate: '', workerId: '', active: 'true' });
   const [form, setForm] = useState({ ...EMPTY_FORM, work_date: dateToday() });
@@ -86,6 +107,10 @@ export default function LaborEntriesPage({ user }) {
     () => (form.is_bulk ? buildDates(form.from_date, form.to_date) : []),
     [form.is_bulk, form.from_date, form.to_date]
   );
+  const selectedHoliday = holidayOnDate(holidays, form.is_bulk ? '' : form.work_date);
+  const bulkHolidays = bulkDates
+    .map((iso) => ({ iso, holiday: holidayOnDate(holidays, iso) }))
+    .filter((row) => row.holiday);
 
   async function refresh() {
     const query = {
@@ -106,7 +131,10 @@ export default function LaborEntriesPage({ user }) {
     let cancelled = false;
     getLaborEntriesMeta()
       .then((meta) => {
-        if (!cancelled) setWorkers(meta?.workers || []);
+        if (!cancelled) {
+          setWorkers(meta?.workers || []);
+          setHolidays(Array.isArray(meta?.holidays) ? meta.holidays : []);
+        }
       })
       .catch(() => {
         if (!cancelled) setWorkers([]);
@@ -266,6 +294,37 @@ export default function LaborEntriesPage({ user }) {
         </div>
       </header>
 
+      <section className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+        <div className="border-b border-slate-100 px-3 py-2">
+          <h4 className="text-sm font-semibold text-slate-800">Calendario de feriados</h4>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Jueves Santo y Viernes Santo son del 2027. Las demás fechas se repiten cada año.
+          </p>
+        </div>
+        <table className="min-w-full text-sm">
+          <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+            <tr>
+              <th className="px-3 py-2 font-medium">Fecha</th>
+              <th className="px-3 py-2 font-medium">Celebración</th>
+              <th className="px-3 py-2 font-medium">Tipo de pago</th>
+            </tr>
+          </thead>
+          <tbody>
+            {holidays.length === 0 ? (
+              <tr>
+                <td colSpan={3} className="px-3 py-3 text-slate-500">No hay feriados cargados.</td>
+              </tr>
+            ) : holidays.map((row) => (
+              <tr key={`${row.year || 'cada'}-${row.month}-${row.day}`} className="border-t border-slate-100">
+                <td className="px-3 py-2">{holidayLabel(row)}</td>
+                <td className="px-3 py-2">{row.name}</td>
+                <td className="px-3 py-2">{payKindLabel(row.pay_kind)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
       <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
         <label className="text-sm">
           <span className="mb-1 block font-medium">Desde</span>
@@ -403,8 +462,18 @@ export default function LaborEntriesPage({ user }) {
                 <label className="text-sm sm:col-span-2">
                   <span className="mb-1 block font-medium">Fecha</span>
                   <input type="date" value={form.work_date} onChange={(e) => setForm((f) => ({ ...f, work_date: e.target.value }))} className={INPUT_CLASS} disabled={saving} />
+                  {selectedHoliday ? (
+                    <span className="mt-1 block text-xs text-slate-600">
+                      {selectedHoliday.name}. {payKindLabel(selectedHoliday.pay_kind)}.
+                    </span>
+                  ) : null}
                 </label>
               )}
+              {bulkHolidays.length ? (
+                <p className="text-xs text-slate-600 sm:col-span-2">
+                  En ese rango hay feriados: {bulkHolidays.map((row) => `${row.iso} ${row.holiday.name} (${payKindLabel(row.holiday.pay_kind)})`).join('; ')}.
+                </p>
+              ) : null}
               <label className="text-sm">
                 <span className="mb-1 block font-medium">Horas</span>
                 <input type="number" min="0" step="0.001" value={form.qty} onChange={(e) => setForm((f) => ({ ...f, qty: e.target.value }))} className={INPUT_CLASS} disabled={saving} />

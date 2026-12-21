@@ -698,24 +698,22 @@ export default function FruitSelectionPage({ user }) {
     && receivedCents > 0
     && allBoxes
     && draft.missingPrice.length === 0;
+  const weighedWithinReceipt = !draft.overLimit
+    && draft.sum != null
+    && draft.sum > 0
+    && draft.sum <= receivedCents;
   const canAdvance = !readOnly
     && !canClose
     && !draft.adjustable
-    && !draft.overLimit
-    && draft.sum != null
-    && draft.sum > 0
-    && draft.sum <= receivedCents
-    && !draft.over
-    && allBoxes;
+    && draft.fruitSum != null
+    && allBoxes
+    && (weighedWithinReceipt || draft.overLimit);
   const canSavePreselection = plant
     && !draft.adjustable
-    && !draft.overLimit
-    && draft.sum != null
-    && draft.sum > 0
-    && draft.sum <= receivedCents
-    && !draft.over
+    && draft.fruitSum != null
     && allBoxes
-    && receivedCents > 0;
+    && receivedCents > 0
+    && (weighedWithinReceipt || draft.overLimit);
 
   async function handleSave(close) {
     if (!lot) return;
@@ -864,7 +862,7 @@ export default function FruitSelectionPage({ user }) {
             { header: 'Fecha', value: (row) => row.received_date || '' },
             { header: 'Fruta', value: (row) => row.fruit_name || '' },
             { header: 'Asociado', value: (row) => row.associate_name || '' },
-            { header: 'Código de asociado', value: (row) => row.associate_number || '' },
+            { header: 'Número de asociado', value: (row) => row.associate_number || '' },
             { header: 'Responsable', value: (row) => row.selection_responsible_name || '' },
             { header: 'Kilos', value: (row) => row.received_kg || '' },
             { header: 'Estado', value: (row) => STATUS_LABEL[row.status] || '' },
@@ -879,7 +877,7 @@ export default function FruitSelectionPage({ user }) {
             { header: 'Hora', value: (row) => row.receipt_time || '' },
             { header: 'Lote', value: (row) => row.lot_number || '' },
             { header: 'Asociado', value: (row) => row.associate_name || '' },
-            { header: 'Código de asociado', value: (row) => row.associate_number || '' },
+            { header: 'Número de asociado', value: (row) => row.associate_number || '' },
             { header: 'Responsable', value: (row) => row.responsible_name || '' },
             { header: 'Kilos', value: (row) => row.total_kilos || '' },
             { header: 'Total', value: (row) => row.total || '' },
@@ -942,7 +940,7 @@ export default function FruitSelectionPage({ user }) {
           </label>
           <label className="block text-sm">
             <span className="mb-1 block text-xs text-slate-500">Asociado</span>
-            <input value={filters.associate} onChange={(event) => setFilter('associate', event.target.value)} placeholder="Nombre o código" className={INPUT_CLASS} />
+            <input value={filters.associate} onChange={(event) => setFilter('associate', event.target.value)} placeholder="Nombre o número" className={INPUT_CLASS} />
           </label>
           <label className="block text-sm">
             <span className="mb-1 block text-xs text-slate-500">Responsable</span>
@@ -1167,7 +1165,7 @@ export default function FruitSelectionPage({ user }) {
                 </p>
               ) : null}
               {draft.overLimit ? (
-                <p className="text-sm text-amber-800">El pesaje supera la recepción por más de 3 kg. Revise el peso bruto y las cajas.</p>
+                <p className="text-sm text-amber-800">El pesaje supera la recepción por más de 3 kg. Revise el peso bruto y las cajas. Puede guardar el avance; el recibo queda pendiente.</p>
               ) : null}
               {plant && draft.adjustable ? (
                 <p className="text-sm text-amber-800">
@@ -1463,7 +1461,7 @@ export default function FruitSelectionPage({ user }) {
             <p><span className="text-slate-500">Asociación: </span>{receipt.organization_name}</p>
             <p><span className="text-slate-500">Asociado: </span>{receipt.associate_name}{receipt.associate_id_number ? ` · ${receipt.associate_id_number}` : ''}</p>
             {receipt.responsible_name ? <p><span className="text-slate-500">Responsable: </span>{receipt.responsible_name}</p> : null}
-            {receipt.associate_number ? <p><span className="text-slate-500">Código de asociado: </span>{receipt.associate_number}</p> : null}
+            {receipt.associate_number ? <p><span className="text-slate-500">Número de asociado: </span>{receipt.associate_number}</p> : null}
             <p><span className="text-slate-500">Selección: </span>{formatWhen(receipt.receipt_date, receipt.receipt_time)}</p>
             {receipt.edited_date ? (
               <p><span className="text-slate-500">Edición: </span>{formatWhen(receipt.edited_date, receipt.edited_time)}</p>

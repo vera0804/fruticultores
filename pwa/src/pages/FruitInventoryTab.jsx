@@ -938,7 +938,7 @@ export default function FruitInventoryTab({ user }) {
             { header: 'Fruta', value: () => selectedFruit?.name || '' },
             { header: quantityOnly ? 'Existencia' : 'Calibre', value: (line) => (quantityOnly ? 'Total' : (labels.get(lineKey(line)) || line.caliber_name || 'Sin clasificar')) },
             { header: 'Asociado', value: (line) => line.associate_name || '' },
-            { header: 'Código de asociado', value: (line) => line.associate_number || '' },
+            { header: 'Número de asociado', value: (line) => line.associate_number || '' },
             { header: 'Ubicación', value: (line) => (line.location_kind === 'boxes' ? 'Cajas fuera de cámara' : (chambers.find((room) => room.id === line.cold_room_id)?.name || 'Cámara')) },
             { header: 'Kilos', value: (line) => line.kilos || '' },
           ],
@@ -1024,7 +1024,7 @@ export default function FruitInventoryTab({ user }) {
           </label>
           <label className="block text-sm">
             <span className="mb-1 block text-xs text-slate-500">Asociado</span>
-            <input value={filters.associate} onChange={(e) => setFilter('associate', e.target.value)} placeholder="Nombre o código" className={INPUT_CLASS} />
+            <input value={filters.associate} onChange={(e) => setFilter('associate', e.target.value)} placeholder="Nombre o número" className={INPUT_CLASS} />
           </label>
         </div>
       <div className={`${selectedKey ? 'overflow-visible' : 'overflow-x-auto'} rounded-xl border border-slate-200 bg-white`}>
