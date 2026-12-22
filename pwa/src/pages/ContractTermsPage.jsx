@@ -56,9 +56,7 @@ const TERMS_SECTIONS = [
     paragraphs: [
       'El uso del software está ligado al pago de la suscripción mensual acordada con la Asociación de Fruticultores de Llano Bonito de León Cortés.',
 
-      'Anualmente, la mensualidad aumentará un 5 %, tomando en cuenta el aumento en el costo de servidores y de administradores de bases de datos.',
-
-      'El uso de sistemas externos, como los proveedores de dominios, puede aumentar los costos del servicio. Esos costos los cubre la Asociación.',
+      'El uso de sistemas externos, como los proveedores de dominios, servidores y bases de datos, puede aumentar los costos del servicio. Por eso, anualmente la mensualidad aumentará un 5 %.',
     ],
   },
 
