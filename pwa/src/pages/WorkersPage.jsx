@@ -48,6 +48,7 @@ const DEFAULT_FORM = {
   salary_valid_from: '',
   position_ids: [],
   notes: '',
+  clock_user_id: '',
 };
 
 function fullName(worker) {
@@ -88,6 +89,7 @@ function workerToForm(worker) {
     salary_valid_from: worker.open_salary?.valid_from || '',
     position_ids: (worker.positions || []).map((p) => p.id),
     notes: worker.notes || '',
+    clock_user_id: worker.clock_user_id || '',
   };
 }
 
@@ -366,6 +368,7 @@ export default function WorkersPage({ user }) {
       salary_valid_from: form.worker_type === 'fijo' ? form.salary_valid_from : null,
       position_ids: form.position_ids,
       notes: form.notes.trim() || null,
+      clock_user_id: form.clock_user_id.trim() || null,
     };
     // Crear siempre envía tipo. Editar un legado "recolector" sin cambiar tipo: no enviar worker_type (la API solo acepta fijo/ocasional).
     if (!editingId || form.worker_type !== 'recolector') {
@@ -493,6 +496,7 @@ export default function WorkersPage({ user }) {
             <tr>
               <th className="px-3 py-2 text-left">Nombre</th>
               <th className="px-3 py-2 text-left">Identificación</th>
+              <th className="px-3 py-2 text-left">ID del reloj</th>
               <th className="px-3 py-2 text-left">Tipo</th>
               <th className="px-3 py-2 text-left">Puestos</th>
               <th className="px-3 py-2 text-left">Teléfono</th>
@@ -503,13 +507,13 @@ export default function WorkersPage({ user }) {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={7} className="px-3 py-4 text-center text-slate-500">
+                <td colSpan={8} className="px-3 py-4 text-center text-slate-500">
                   Cargando trabajadores...
                 </td>
               </tr>
             ) : workers.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-3 py-4 text-center text-slate-500">
+                <td colSpan={8} className="px-3 py-4 text-center text-slate-500">
                   No hay trabajadores para los filtros seleccionados.
                 </td>
               </tr>
@@ -518,6 +522,7 @@ export default function WorkersPage({ user }) {
                 <tr key={worker.id} className="border-t border-slate-200">
                   <td className="px-3 py-2 font-medium">{fullName(worker)}</td>
                   <td className="px-3 py-2">{identityLabel(worker)}</td>
+                  <td className="px-3 py-2">{worker.clock_user_id || '—'}</td>
                   <td className="px-3 py-2 text-sm text-slate-800">
                     {WORKER_TYPE_LABELS[worker.worker_type] || worker.worker_type}
                   </td>
@@ -635,6 +640,19 @@ export default function WorkersPage({ user }) {
                   disabled={saving}
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
                 />
+              </label>
+
+              <label className="text-sm">
+                <span className="mb-1 block font-medium">ID del reloj</span>
+                <input
+                  value={form.clock_user_id}
+                  onChange={(e) => onChange('clock_user_id', e.target.value)}
+                  disabled={saving}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+                />
+                <span className="mt-1 block text-xs text-slate-600">
+                  Opcional. Úselo cuando la persona ya está registrada en el reloj. El nombre del reloj es corto y no alcanza para unirla solo.
+                </span>
               </label>
 
               <label className="text-sm">
@@ -808,7 +826,7 @@ export default function WorkersPage({ user }) {
                 </>
               ) : (
                 <p className="text-xs leading-relaxed text-slate-600 lg:col-span-2">
-                  Las horas y la tarifa del ocasional se anotan en Registro de labores.
+                  Las horas del ocasional salen del registro de jornadas. La tarifa por hora se indica al cerrar esas jornadas.
                 </p>
               )}
 

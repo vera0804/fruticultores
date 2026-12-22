@@ -608,10 +608,10 @@ function Money({ data }) {
         <Signal label="Por pagar a asociados" value={money(moneyData.payable)} hint={`La factura reporta ${money(moneyData.settlementTotal)}. En la realidad se paga este monto.`} />
         <Signal label="Quedó por afiliación" value={money(moneyData.withholding)} hint="Se queda en la Asociación. No se reporta en la factura electrónica." />
         <Signal label="Gastos" value={money(moneyData.expenseTotal)} />
-        <Signal label="Planilla" value={money(moneyData.payrollCost)} hint={`Bruto ${money(moneyData.payrollGross)} · cargas ${money(moneyData.payrollEmployer)} · ${kg(moneyData.laborHours)} h`} />
+        <Signal label="Salarios" value={money(moneyData.payrollCost)} hint={`Fijos ${money((moneyData.payrollCost || 0) - (moneyData.occasionalPay || 0))} · ocasionales ${money(moneyData.occasionalPay)} · ${kg(moneyData.laborHours)} h de jornadas`} />
       </div>
       <p className="text-sm text-slate-700">
-        Lectura del periodo: {money(moneyData.periodResult)}. Es tiquetes menos el pago real al asociado, gastos y planilla. La rebaja por afiliación queda en la Asociación, aunque la factura electrónica reporte el total del recibo. No es el dinero cobrado ni un estado financiero.
+        Lectura del periodo: {money(moneyData.periodResult)}. Es tiquetes menos el pago real al asociado, gastos y salarios. El aguinaldo entra en gastos solo cuando se paga. La rebaja por afiliación queda en la Asociación, aunque la factura electrónica reporte el total del recibo. No es el dinero cobrado ni un estado financiero.
       </p>
       <ChartCard title="De qué se compone el periodo" hint="Cada barra es un monto aparte. No son partes de un mismo total.">
         <RankBars
@@ -620,7 +620,7 @@ function Money({ data }) {
             { key: 'pago', name: 'Por pagar a asociados', amount: moneyData.payable },
             { key: 'afiliacion', name: 'Quedó por afiliación', amount: moneyData.withholding },
             { key: 'gastos', name: 'Gastos', amount: moneyData.expenseTotal },
-            { key: 'planilla', name: 'Planilla', amount: moneyData.payrollCost },
+            { key: 'planilla', name: 'Salarios', amount: moneyData.payrollCost },
           ]}
           labelKey="name"
           valueKey="amount"

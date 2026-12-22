@@ -1,6 +1,7 @@
 const { pool } = require('../db');
 const { beginClientRequest, finishClientRequest, readRequestId } = require('./client-write-receipt.service');
 const allocationsService = require('./labor-entry-allocations.service');
+const { splitOccasionalHours } = require('./attendance-pay');
 
 const JOURNAL_UNIT = 'jornal';
 
@@ -45,6 +46,22 @@ function normalizeDate(value, { required = false, field = 'work_date' } = {}) {
     throw err;
   }
   return v;
+}
+
+function isoDate(value) {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Costa_Rica',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(value);
+  }
+  const text = String(value || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
+  const err = new Error('La fecha de la labor no es válida.');
+  err.status = 400;
+  throw err;
 }
 
 async function ensureOccasionalWorker({ db, workerId, clientId }) {
@@ -195,7 +212,7 @@ async function listLaborEntries({ clientId, filters }) {
   const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
   const res = await pool.query(
     `SELECT le.id, le.cost_scope, le.lot_id, le.farm_id, le.worker_id, le.labor_type_id,
-            le.work_date, le.unit, le.qty, le.rate_applied, le.amount,
+            le.work_date, le.unit, le.qty, le.rate_applied, le.amount, le.pay_kind,
             le.notes, le.is_active, le.created_at, le.updated_at,
             w.first_name, w.last_name_1, w.last_name_2, w.worker_type,
             lt.name AS labor_type_name,
@@ -216,7 +233,7 @@ async function listLaborEntries({ clientId, filters }) {
 async function getLaborEntryById({ id, clientId }) {
   const res = await pool.query(
     `SELECT le.id, le.cost_scope, le.lot_id, le.farm_id, le.worker_id, le.labor_type_id,
-            le.work_date, le.unit, le.qty, le.rate_applied, le.amount,
+            le.work_date, le.unit, le.qty, le.rate_applied, le.amount, le.pay_kind,
             le.notes, le.is_active, le.created_at, le.updated_at,
             w.first_name, w.last_name_1, w.last_name_2, w.worker_type,
             lt.name AS labor_type_name,
@@ -236,7 +253,7 @@ async function getLaborEntryById({ id, clientId }) {
 }
 
 async function assertWorkerWorkDateNotUnderPaidPayrollSlip({ db, clientId, workerId, workDate }) {
-  const d = String(workDate).slice(0, 10);
+  const d = isoDate(workDate);
   const res = await db.query(
     `SELECT ps.period_from, ps.period_to
      FROM payroll_slips ps
@@ -251,7 +268,7 @@ async function assertWorkerWorkDateNotUnderPaidPayrollSlip({ db, clientId, worke
   if (res.rows[0]) {
     const p = res.rows[0];
     const err = new Error(
-      `No se puede modificar esta labor: hay una planilla pagada que cubre la fecha (${String(p.period_from).slice(0, 10)} a ${String(p.period_to).slice(0, 10)}).`
+      `No se puede modificar esta labor: hay una planilla pagada que cubre la fecha (${isoDate(p.period_from)} a ${isoDate(p.period_to)}).`
     );
     err.status = 409;
     throw err;
@@ -274,21 +291,55 @@ async function createLaborEntryTx({ db, clientId, userId, payload }) {
   await ensureOccasionalWorker({ db, workerId, clientId });
   await assertWorkerWorkDateNotUnderPaidPayrollSlip({ db, clientId, workerId, workDate });
 
-  const insertRes = await db.query(
-      `INSERT INTO labor_entries (
-       lot_id, farm_id, cost_scope, worker_id, labor_type_id, work_date,
-       unit, qty, rate_applied, notes, client_id, created_by_user_id, updated_by_user_id
-     )
-     VALUES (NULL, NULL, 'association', $1, NULL, $2, 'hora', $3, $4, $5, $6, $7, $7)
-     RETURNING id, amount`,
-    [workerId, workDate, qty, rateApplied, notes, clientId, userId]
+  const existingDay = await db.query(
+    `SELECT id FROM labor_entries
+     WHERE client_id = $1 AND worker_id = $2 AND work_date = $3::date
+       AND is_active = true AND unit = 'hora'
+     LIMIT 1`,
+    [clientId, workerId, workDate]
   );
+  if (existingDay.rows[0]) {
+    const err = new Error('El trabajador ya tiene horas activas en esa fecha.');
+    err.status = 409;
+    throw err;
+  }
 
-  const entryId = insertRes.rows[0].id;
+  const holidaysRes = await db.query(
+    `SELECT name, month, day, year, pay_kind
+     FROM holidays
+     WHERE client_id = $1`,
+    [clientId]
+  );
+  const parts = splitOccasionalHours({
+    hours: qty,
+    date: workDate,
+    holidays: holidaysRes.rows,
+    hourlyRate: rateApplied,
+  });
+  if (!parts.length) {
+    const err = new Error('qty debe ser mayor que 0.');
+    err.status = 400;
+    throw err;
+  }
+
+  let entryId = null;
+  for (const part of parts) {
+    const partNotes = [notes, parts.length > 1 ? part.label : null].filter(Boolean).join(' · ') || null;
+    const insertRes = await db.query(
+      `INSERT INTO labor_entries (
+         lot_id, farm_id, cost_scope, worker_id, labor_type_id, work_date,
+         unit, qty, rate_applied, notes, pay_kind, client_id, created_by_user_id, updated_by_user_id
+       )
+       VALUES (NULL, NULL, 'association', $1, NULL, $2, 'hora', $3, $4, $5, $6, $7, $8, $8)
+       RETURNING id, amount`,
+      [workerId, workDate, part.qty, part.rate_applied, partNotes, part.pay_kind, clientId, userId]
+    );
+    if (!entryId) entryId = insertRes.rows[0].id;
+  }
 
   const finalRes = await db.query(
     `SELECT le.id, le.cost_scope, le.lot_id, le.farm_id, le.worker_id, le.labor_type_id,
-            le.work_date, le.unit, le.qty, le.rate_applied, le.amount,
+            le.work_date, le.unit, le.qty, le.rate_applied, le.amount, le.pay_kind,
             le.notes, le.is_active, le.created_at, le.updated_at,
             w.first_name, w.last_name_1, w.last_name_2, w.worker_type,
             lt.name AS labor_type_name,
@@ -504,7 +555,7 @@ async function updateLaborEntry({ id, clientId, userId, payload }) {
     const workDate =
       payload.work_date !== undefined
         ? normalizeDate(payload.work_date, { required: true })
-        : String(current.work_date).slice(0, 10);
+        : isoDate(current.work_date);
     const qty =
       payload.qty !== undefined ? normalizeQty(payload.qty, { required: true }) : Number(current.qty);
     const rateApplied =
@@ -519,7 +570,7 @@ async function updateLaborEntry({ id, clientId, userId, payload }) {
       throw err;
     }
 
-    const curDate = String(current.work_date).slice(0, 10);
+    const curDate = isoDate(current.work_date);
     const curWorker = current.worker_id;
     await assertWorkerWorkDateNotUnderPaidPayrollSlip({
       db,
@@ -562,7 +613,7 @@ async function updateLaborEntry({ id, clientId, userId, payload }) {
 
     const finalRes = await db.query(
       `SELECT le.id, le.cost_scope, le.lot_id, le.farm_id, le.worker_id, le.labor_type_id,
-              le.work_date, le.unit, le.qty, le.rate_applied, le.amount,
+              le.work_date, le.unit, le.qty, le.rate_applied, le.amount, le.pay_kind,
               le.notes, le.is_active, le.created_at, le.updated_at,
               w.first_name, w.last_name_1, w.last_name_2, w.worker_type,
               lt.name AS labor_type_name,
@@ -606,7 +657,7 @@ async function setLaborEntryActive({ id, clientId, userId, isActive }) {
       db,
       clientId,
       workerId: current.worker_id,
-      workDate: String(current.work_date).slice(0, 10),
+      workDate: isoDate(current.work_date),
     });
 
     if (isActive && current.unit === JOURNAL_UNIT) {
@@ -614,7 +665,7 @@ async function setLaborEntryActive({ id, clientId, userId, isActive }) {
         db,
         clientId,
         workerId: current.worker_id,
-        workDate: String(current.work_date).slice(0, 10),
+        workDate: isoDate(current.work_date),
         excludeId: id,
       });
     }
@@ -628,7 +679,7 @@ async function setLaborEntryActive({ id, clientId, userId, isActive }) {
         farmId: current.farm_id,
         laborTypeId: current.labor_type_id,
         unit: current.unit,
-        workDate: String(current.work_date).slice(0, 10),
+        workDate: isoDate(current.work_date),
         excludeId: id,
       });
     }
@@ -644,7 +695,7 @@ async function setLaborEntryActive({ id, clientId, userId, isActive }) {
     );
     const finalRes = await db.query(
       `SELECT le.id, le.cost_scope, le.lot_id, le.farm_id, le.worker_id, le.labor_type_id,
-              le.work_date, le.unit, le.qty, le.rate_applied, le.amount,
+              le.work_date, le.unit, le.qty, le.rate_applied, le.amount, le.pay_kind,
               le.notes, le.is_active, le.created_at, le.updated_at,
               w.first_name, w.last_name_1, w.last_name_2, w.worker_type,
               lt.name AS labor_type_name,

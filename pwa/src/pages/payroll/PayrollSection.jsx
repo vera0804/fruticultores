@@ -1,11 +1,9 @@
 import { useState } from 'react';
 import PayrollNominaPaymentDetailsPage from './PayrollNominaPaymentDetailsPage.jsx';
 import PayrollCalculationPage from './PayrollCalculationPage.jsx';
-import PayrollAguinaldosPage from './PayrollAguinaldosPage.jsx';
 
 const TABS = [
   { id: 'calculo', label: 'Cálculo de planilla' },
-  { id: 'aguinaldos', label: 'Aguinaldos' },
   { id: 'nomina', label: 'Detalles de pagos de nómina' },
 ];
 
@@ -32,7 +30,6 @@ export default function PayrollSection({ user }) {
       </div>
 
       {tab === 'calculo' ? <PayrollCalculationPage user={user} /> : null}
-      {tab === 'aguinaldos' ? <PayrollAguinaldosPage user={user} /> : null}
       {tab === 'nomina' ? <PayrollNominaPaymentDetailsPage user={user} /> : null}
     </div>
   );

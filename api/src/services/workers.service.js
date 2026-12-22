@@ -17,7 +17,7 @@ const WORKER_FIELDS = `
   w.birth_date::text AS birth_date,
   w.hired_on::text AS hired_on,
   w.email, w.province_id, w.canton_id, w.district_id, w.address,
-  w.pay_basis, w.pay_rate::text AS pay_rate,
+  w.pay_basis, w.pay_rate::text AS pay_rate, w.clock_user_id,
   (
     SELECT json_build_object(
       'valid_from', sa.valid_from::text,
@@ -140,6 +140,14 @@ function normalizeHiredDate(value) {
   const v = String(value).trim().slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) httpError('La fecha de ingreso no es válida.', 400);
   return v;
+}
+
+function normalizeClockUserId(value) {
+  if (value === undefined) return undefined;
+  if (value == null || String(value).trim() === '') return null;
+  const clean = String(value).trim();
+  if (clean.length > 40) httpError('El ID del reloj no puede pasar de 40 caracteres.', 400);
+  return clean;
 }
 
 function normalizeRate(rate, label) {
@@ -318,6 +326,7 @@ async function createWorker({
   hiredOn,
   salaryValidFrom,
   positionIds,
+  clockUserId,
 }) {
   const cleanWorkerType = normalizeWorkerType(workerType, { required: true, assignableOnly: true });
   const cleanFirstName = normalizeText(firstName, { required: true, field: 'nombre' });
@@ -332,6 +341,7 @@ async function createWorker({
   const cleanAddress = normalizeText(address, { field: 'dirección', max: 200 });
   const pay = normalizeWorkerPay({ workerType: cleanWorkerType, payBasis, payRate });
   const ids = normalizePositionIds(positionIds, { required: true });
+  const cleanClockUserId = normalizeClockUserId(clockUserId) ?? null;
   const geoInput = {
     provinceId: normalizeOptionalInt(provinceId, 'La provincia'),
     cantonId: normalizeOptionalInt(cantonId, 'El cantón'),
@@ -343,15 +353,22 @@ async function createWorker({
     const replay = await beginClientRequest(db, clientId, requestId);
     if (replay) return replay;
     await assertUniqueIdentity(db, { clientId, idNumber: cleanIdNumber });
+    if (cleanClockUserId) {
+      const taken = await db.query(
+        `SELECT id FROM workers WHERE client_id = $1 AND clock_user_id = $2 LIMIT 1`,
+        [clientId, cleanClockUserId]
+      );
+      if (taken.rows[0]) httpError('Ese ID del reloj ya está asignado a otro trabajador.', 409);
+    }
     const geo = await assertGeo(db, geoInput);
     await assertPositions(db, ids, new Set());
     const inserted = await db.query(
       `INSERT INTO workers (
          worker_type, first_name, last_name_1, last_name_2, id_type, id_number,
          phone, notes, birth_date, email, province_id, canton_id, district_id, address,
-         pay_basis, pay_rate, client_id, created_by_user_id, updated_by_user_id
+         pay_basis, pay_rate, clock_user_id, client_id, created_by_user_id, updated_by_user_id
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $18)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $19)
        RETURNING id`,
       [
         cleanWorkerType,
@@ -370,6 +387,7 @@ async function createWorker({
         cleanAddress,
         pay.pay_basis,
         pay.pay_rate,
+        cleanClockUserId,
         clientId,
         userId,
       ]
@@ -423,6 +441,7 @@ async function updateWorker({
   hiredOn,
   salaryValidFrom,
   positionIds,
+  clockUserId,
   payProvided = false,
   geoProvided = false,
 }) {
@@ -467,6 +486,19 @@ async function updateWorker({
     if (hiredOn !== undefined) push('hired_on', normalizeHiredDate(hiredOn));
     if (email !== undefined) push('email', normalizeEmail(email));
     if (address !== undefined) push('address', normalizeText(address, { field: 'dirección', max: 200 }));
+    if (clockUserId !== undefined) {
+      const cleanClock = normalizeClockUserId(clockUserId);
+      if (cleanClock) {
+        const taken = await db.query(
+          `SELECT id FROM workers
+           WHERE client_id = $1 AND clock_user_id = $2 AND id <> $3
+           LIMIT 1`,
+          [clientId, cleanClock, workerId]
+        );
+        if (taken.rows[0]) httpError('Ese ID del reloj ya está asignado a otro trabajador.', 409);
+      }
+      push('clock_user_id', cleanClock);
+    }
 
     if (geoProvided) {
       const geo = await assertGeo(db, {

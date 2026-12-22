@@ -3,6 +3,7 @@ import {
   MENU_ITEMS,
   canAccessEstadisticas,
   canAccessPlanilla,
+  canAccessAguinaldo,
   canManageExpenses,
   canManageFixedAssets,
   canAccessElectronicInvoicing,
@@ -68,6 +69,7 @@ export default function DashboardShell({
                 if (item.label === 'Gastos') return canManageExpenses(user);
                 if (item.label === 'Estadísticas') return canAccessEstadisticas(user);
                 if (item.label === 'Planilla') return canAccessPlanilla(user);
+                if (item.label === 'Previsiones de aguinaldo') return canAccessAguinaldo(user);
                 return true;
               }).map((item) => (
                 <li key={item.label}>

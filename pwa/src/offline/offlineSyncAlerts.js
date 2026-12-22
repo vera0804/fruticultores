@@ -16,7 +16,8 @@ export function reportOfflineSyncFailure(detail) {
 function summarizePath(path) {
   const p = String(path || '').split('?')[0];
   if (p.startsWith('/api/fruit-receptions')) return 'Recepción de fruta';
-  if (p.startsWith('/api/labor-entries')) return 'Registro de labores';
+  if (p.startsWith('/api/attendance-imports')) return 'Registro de jornadas';
+  if (p.startsWith('/api/labor-entries')) return 'Registro de jornadas';
   if (p.startsWith('/api/workers')) return 'Trabajadores';
   if (p.startsWith('/api/farms')) return 'Empresa';
   if (p.startsWith('/api/lots')) return 'Fincas';

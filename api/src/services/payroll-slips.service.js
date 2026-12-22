@@ -303,13 +303,19 @@ async function aggregateLaborByLot({ db, clientId, workerId, periodFrom, periodT
 
 async function sumLaborGross({ db, clientId, workerId, periodFrom, periodTo }) {
   const res = await db.query(
-    `SELECT COALESCE(SUM(le.amount), 0)::numeric(14,2) AS gross
-     FROM labor_entries le
-     WHERE le.client_id = $1
-       AND le.worker_id = $2
-       AND le.is_active = true
-       AND le.work_date >= $3::date
-       AND le.work_date <= $4::date`,
+    `SELECT COALESCE(SUM(amount), 0)::numeric(14,2) AS gross
+     FROM (
+       SELECT DISTINCT ON (d.work_date) d.amount
+       FROM attendance_days d
+       JOIN attendance_imports i ON i.id = d.import_id AND i.client_id = d.client_id
+       WHERE d.client_id = $1
+         AND d.worker_id = $2
+         AND i.status = 'cerrado'
+         AND d.status = 'completa'
+         AND d.work_date >= $3::date
+         AND d.work_date <= $4::date
+       ORDER BY d.work_date, i.closed_at DESC NULLS LAST, i.created_at DESC
+     ) closed_days`,
     [clientId, workerId, periodFrom, periodTo]
   );
   return Number(res.rows[0]?.gross || 0);
@@ -336,7 +342,7 @@ function buildLotAllocations(totalLiability, lotRows) {
 }
 
 async function listPayrollSlips({ clientId, workerId, statusList, periodFrom, periodTo }) {
-  const clauses = ['ps.client_id = $1'];
+  const clauses = ['ps.client_id = $1', `w.worker_type = 'fijo'`];
   const values = [clientId];
   let idx = 2;
   if (workerId) {
@@ -438,6 +444,11 @@ async function calculatePayrollSlip({
     await db.query('BEGIN');
     const worker = await getWorkerForClient({ db, workerId, clientId });
     const kind = String(worker.worker_type || '').toLowerCase();
+    if (kind !== 'fijo') {
+      const err = new Error('La planilla se calcula solo para trabajadores fijos. El ocasional se paga en el registro de jornadas.');
+      err.status = 400;
+      throw err;
+    }
     if (kind === 'fijo') {
       const blocked = await db.query(
         `SELECT id, status, period_from::text AS period_from, period_to::text AS period_to
@@ -639,7 +650,12 @@ async function recalculatePayrollSlip({
     }
 
     const worker = await getWorkerForClient({ db, workerId: slip.worker_id, clientId });
-    const kind = String(slip.worker_kind || '').toLowerCase();
+    const kind = String(slip.worker_kind || worker.worker_type || '').toLowerCase();
+    if (kind !== 'fijo') {
+      const err = new Error('La planilla se calcula solo para trabajadores fijos. El ocasional se paga en el registro de jornadas.');
+      err.status = 400;
+      throw err;
+    }
     const pf = String(slip.period_from).slice(0, 10);
     const pt = String(slip.period_to).slice(0, 10);
 

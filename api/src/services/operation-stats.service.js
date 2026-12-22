@@ -987,33 +987,74 @@ async function money(db, clientId, range) {
     [clientId, range.from, range.to]
   );
   const payroll = await db.query(
-    `SELECT COALESCE(SUM(COALESCE(net_pay, gross_total - employee_ccss_amount)), 0)::text AS net_pay,
-            COALESCE(SUM(gross_total), 0)::text AS gross,
-            COALESCE(SUM(total_employer_liability - gross_total), 0)::text AS employer,
-            COALESCE(SUM(total_employer_liability), 0)::text AS liability,
+    `SELECT COALESCE(SUM(COALESCE(ps.net_pay, ps.gross_total - ps.employee_ccss_amount)), 0)::text AS net_pay,
+            COALESCE(SUM(ps.gross_total), 0)::text AS gross,
+            COALESCE(SUM(ps.total_employer_liability - ps.gross_total), 0)::text AS employer,
+            COALESCE(SUM(ps.total_employer_liability), 0)::text AS liability,
             COUNT(*)::int AS slips
-     FROM payroll_slips
-     WHERE client_id = $1
-       AND status <> 'cancelada'
-       AND period_to >= $2::date
-       AND period_to <= $3::date`,
+     FROM payroll_slips ps
+     JOIN workers w ON w.id = ps.worker_id AND w.client_id = ps.client_id
+     WHERE ps.client_id = $1
+       AND w.worker_type = 'fijo'
+       AND ps.status <> 'cancelada'
+       AND ps.period_to >= $2::date
+       AND ps.period_to <= $3::date`,
     [clientId, range.from, range.to]
   );
   const hours = await db.query(
-    `SELECT COALESCE(SUM(qty), 0)::text AS hours
-     FROM labor_entries
-     WHERE client_id = $1
-       AND is_active = true
-       AND cost_scope = 'association'
-       AND unit = 'hora'
-       AND work_date >= $2::date
-       AND work_date <= $3::date`,
+    `SELECT COALESCE(SUM(worked_minutes), 0)::text AS minutes,
+            COALESCE(SUM(amount), 0)::text AS amount
+     FROM (
+       SELECT DISTINCT ON (d.worker_id, d.work_date)
+              d.worked_minutes, d.amount, w.worker_type
+       FROM attendance_days d
+       JOIN attendance_imports i ON i.id = d.import_id AND i.client_id = d.client_id
+       JOIN workers w ON w.id = d.worker_id AND w.client_id = d.client_id
+       WHERE d.client_id = $1
+         AND i.status = 'cerrado'
+         AND d.status = 'completa'
+         AND d.work_date >= $2::date
+         AND d.work_date <= $3::date
+       ORDER BY d.worker_id, d.work_date, i.closed_at DESC NULLS LAST, i.created_at DESC
+     ) closed_days`,
+    [clientId, range.from, range.to]
+  );
+  const occasionalPay = await db.query(
+    `SELECT COALESCE(SUM(amount), 0)::text AS amount
+     FROM (
+       SELECT DISTINCT ON (d.worker_id, d.work_date) d.amount
+       FROM attendance_days d
+       JOIN attendance_imports i ON i.id = d.import_id AND i.client_id = d.client_id
+       JOIN workers w ON w.id = d.worker_id AND w.client_id = d.client_id
+       WHERE d.client_id = $1
+         AND i.status = 'cerrado'
+         AND d.status = 'completa'
+         AND w.worker_type = 'ocasional'
+         AND d.work_date >= $2::date
+         AND d.work_date <= $3::date
+       ORDER BY d.worker_id, d.work_date, i.closed_at DESC NULLS LAST, i.created_at DESC
+     ) closed_days`,
+    [clientId, range.from, range.to]
+  );
+  const aguinaldoPaid = await db.query(
+    `SELECT COALESCE(SUM(a.aguinaldo_amount), 0)::text AS amount
+     FROM aguinaldo_statements a
+     WHERE a.client_id = $1
+       AND a.status = 'pagado'
+       AND COALESCE(a.paid_on, (a.updated_at AT TIME ZONE 'America/Costa_Rica')::date) >= $2::date
+       AND COALESCE(a.paid_on, (a.updated_at AT TIME ZONE 'America/Costa_Rica')::date) <= $3::date`,
     [clientId, range.from, range.to]
   );
   const expenseRows = expenses.rows.map((row) => ({ categoryName: row.category_name, amount: num(row.amount) }));
+  const aguinaldoAmount = num(aguinaldoPaid.rows[0].amount);
+  if (aguinaldoAmount > 0) {
+    expenseRows.push({ categoryName: 'Aguinaldo', amount: aguinaldoAmount });
+  }
   const expenseTotal = round2(expenseRows.reduce((sum, row) => sum + row.amount, 0));
   const payable = num(receipts.rows[0].payable);
-  const payrollCost = num(payroll.rows[0].liability);
+  const fixedCost = num(payroll.rows[0].liability);
+  const occasionalCost = num(occasionalPay.rows[0].amount);
+  const payrollCost = round2(fixedCost + occasionalCost);
   return {
     salesTotal: soldNow.total,
     salesSubtotal: soldNow.subtotal,
@@ -1024,11 +1065,14 @@ async function money(db, clientId, range) {
     expenses: expenseRows,
     expenseTotal,
     payrollNet: num(payroll.rows[0].net_pay),
-    payrollGross: num(payroll.rows[0].gross),
+    payrollGross: round2(num(payroll.rows[0].gross) + occasionalCost),
     payrollEmployer: num(payroll.rows[0].employer),
     payrollCost,
     payrollSlips: payroll.rows[0].slips,
-    laborHours: num(hours.rows[0].hours),
+    laborHours: round2(num(hours.rows[0].minutes) / 60),
+    jornadaPay: num(hours.rows[0].amount),
+    occasionalPay: occasionalCost,
+    aguinaldoPaid: aguinaldoAmount,
     periodResult: round2(soldNow.total - payable - expenseTotal - payrollCost),
   };
 }

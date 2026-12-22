@@ -68,13 +68,14 @@ router.post('/', requireCsrf, requireWritePermission, async (req, res) => {
       hiredOn: req.body?.hired_on,
       salaryValidFrom: req.body?.salary_valid_from,
       positionIds: req.body?.position_ids,
+      clockUserId: req.body?.clock_user_id,
     });
     return res.status(201).json(row);
   } catch (e) {
     if (e.status) return res.status(e.status).json({ message: e.message });
     if (e.code === '23505' && e.constraint !== 'client_write_receipts_request_unique') {
       return res.status(409).json({
-        message: 'Ya existe un trabajador con esa identificación.',
+        message: 'Ya existe un trabajador con esa identificación o con ese ID del reloj.',
       });
     }
     console.error('POST /workers', e);
@@ -109,6 +110,7 @@ router.patch('/:id', requireAuth, requireCsrf, requireWritePermission, async (re
       hiredOn: has('hired_on') ? body.hired_on : undefined,
       salaryValidFrom: has('salary_valid_from') ? body.salary_valid_from : undefined,
       positionIds: has('position_ids') ? body.position_ids : undefined,
+      clockUserId: has('clock_user_id') ? body.clock_user_id : undefined,
       payProvided: has('pay_basis') || has('pay_rate'),
       geoProvided: has('province_id') || has('canton_id') || has('district_id'),
     });
@@ -120,7 +122,7 @@ router.patch('/:id', requireAuth, requireCsrf, requireWritePermission, async (re
     if (e.status) return res.status(e.status).json({ message: e.message });
     if (e.code === '23505') {
       return res.status(409).json({
-        message: 'Ya existe un trabajador con esa identificación.',
+        message: 'Ya existe un trabajador con esa identificación o con ese ID del reloj.',
       });
     }
     console.error('PATCH /workers/:id', e);

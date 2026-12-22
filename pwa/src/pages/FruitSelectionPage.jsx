@@ -794,7 +794,7 @@ export default function FruitSelectionPage({ user }) {
 
   const receiptView = useMemo(() => {
     if (!receipt) return null;
-    const lines = (receipt.lines || []).map((line) => ({
+    const lines = (receipt.associate_lines || receipt.lines || []).map((line) => ({
       key: line.caliber_name,
       name: line.caliber_name,
       boxes: line.box_count,
@@ -1401,7 +1401,25 @@ export default function FruitSelectionPage({ user }) {
                               disabled={readOnly || saving}
                               placeholder="0"
                               aria-label={`Precio por kilo de ${row.name}`}
-                              onChange={(e) => setPrices((current) => ({ ...current, [row.id]: e.target.value }))}
+                              onChange={(e) => {
+                                const value = e.target.value;
+                                const pairName = {
+                                  'extra 1 feo': 'rona pequena',
+                                  'rona pequena': 'extra 1 feo',
+                                  segunda: 'rona grande',
+                                  'rona grande': 'segunda',
+                                  morado: 'extra 1',
+                                  'extra 1': 'morado',
+                                }[fold(row.name).trim()];
+                                const pair = pairName
+                                  ? (lot.calibers || []).find((caliber) => fold(caliber.name).trim() === pairName)
+                                  : null;
+                                setPrices((current) => ({
+                                  ...current,
+                                  [row.id]: value,
+                                  ...(pair ? { [pair.id]: value } : {}),
+                                }));
+                              }}
                               className={`${INPUT_CLASS} w-28 text-right`}
                             />
                           ) : (row.price == null ? 'Sin precio' : formatMoney(row.price))}

@@ -27,6 +27,19 @@ function parseAguinaldoStatusList(queryStatus) {
 
 router.use(requireAuth, requireRoles(['admin', 'superadmin']), requireEffectiveClient);
 
+router.get('/preview', async (req, res, next) => {
+  try {
+    const data = await service.previewAguinaldoForecast({
+      clientId: req.user.clientId,
+      legalNovYear: req.query.legal_nov_year,
+    });
+    return res.json(data);
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ message: e.message });
+    next(e);
+  }
+});
+
 router.get('/', async (req, res, next) => {
   try {
     let statusList;
@@ -59,6 +72,34 @@ router.post('/calculate', requireCsrf, requireWritePermission, async (req, res, 
       legalNovYear: req.body?.legal_nov_year,
     });
     return res.status(201).json(row);
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ message: e.message });
+    next(e);
+  }
+});
+
+router.post('/calculate-period', requireCsrf, requireWritePermission, async (req, res, next) => {
+  try {
+    const data = await service.calculateForecastForPeriod({
+      clientId: req.user.clientId,
+      userId: req.user.id,
+      legalNovYear: req.body?.legal_nov_year,
+    });
+    return res.status(201).json(data);
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ message: e.message });
+    next(e);
+  }
+});
+
+router.post('/pay-period', requireCsrf, requireWritePermission, async (req, res, next) => {
+  try {
+    const data = await service.payAguinaldoForecastPeriod({
+      clientId: req.user.clientId,
+      userId: req.user.id,
+      legalNovYear: req.body?.legal_nov_year,
+    });
+    return res.json(data);
   } catch (e) {
     if (e.status) return res.status(e.status).json({ message: e.message });
     next(e);

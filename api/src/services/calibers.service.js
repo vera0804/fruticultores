@@ -24,6 +24,69 @@ const AVOCADO_CALIBER_CATALOG = [
   'Desecho',
 ];
 
+const LINKED_CALIBER_PRICES = [
+  ['extra 1 feo', 'rona pequena'],
+  ['segunda', 'rona grande'],
+  ['morado', 'extra 1'],
+];
+
+function foldedCaliberName(name) {
+  return String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+function linkedCaliberName(name) {
+  const key = foldedCaliberName(name);
+  for (const [left, right] of LINKED_CALIBER_PRICES) {
+    if (key === left) return right;
+    if (key === right) return left;
+  }
+  return null;
+}
+
+async function syncLinkedCaliberPrice(db, clientId, periodId, name, price) {
+  const pair = linkedCaliberName(name);
+  if (!pair || !periodId) return;
+  const rows = await db.query(
+    `SELECT id, name
+     FROM calibers
+     WHERE client_id = $1 AND period_id = $2`,
+    [clientId, periodId]
+  );
+  const match = rows.rows.find((row) => foldedCaliberName(row.name) === pair);
+  if (!match) return;
+  await db.query(
+    `UPDATE calibers
+     SET price_per_kg = $1
+     WHERE id = $2 AND client_id = $3`,
+    [price, match.id, clientId]
+  );
+}
+
+async function fillMissingLinkedPrices(db, clientId, periodId) {
+  const rows = await db.query(
+    `SELECT id, name, price_per_kg
+     FROM calibers
+     WHERE client_id = $1 AND period_id = $2`,
+    [clientId, periodId]
+  );
+  for (const [sourceKey, targetKey] of LINKED_CALIBER_PRICES) {
+    const source = rows.rows.find((row) => foldedCaliberName(row.name) === sourceKey);
+    const target = rows.rows.find((row) => foldedCaliberName(row.name) === targetKey);
+    if (!source || !target) continue;
+    if (source.price_per_kg != null && target.price_per_kg == null) {
+      await db.query(
+        `UPDATE calibers SET price_per_kg = $1 WHERE id = $2 AND client_id = $3`,
+        [source.price_per_kg, target.id, clientId]
+      );
+    } else if (target.price_per_kg != null && source.price_per_kg == null) {
+      await db.query(
+        `UPDATE calibers SET price_per_kg = $1 WHERE id = $2 AND client_id = $3`,
+        [target.price_per_kg, source.id, clientId]
+      );
+    }
+  }
+}
+
 function normalizeText(value, { required = false, field = 'campo', max = null } = {}) {
   if (value == null) {
     if (required) {
@@ -188,6 +251,7 @@ async function preloadCatalog({ clientId, periodId }) {
     );
     inserted += 1;
   }
+  await fillMissingLinkedPrices(pool, clientId, periodId);
   return { inserted };
 }
 
@@ -293,6 +357,30 @@ async function createCaliber({
       [cleanName, cleanDescription, cleanPrice, clientId, cleanPeriodId]
     );
     const row = res.rows[0];
+    if (cleanPrice == null) {
+      const pair = linkedCaliberName(cleanName);
+      if (pair) {
+        const siblings = await db.query(
+          `SELECT name, price_per_kg
+           FROM calibers
+           WHERE client_id = $1 AND period_id = $2`,
+          [clientId, cleanPeriodId]
+        );
+        const source = siblings.rows.find((item) => foldedCaliberName(item.name) === pair);
+        if (source?.price_per_kg != null) {
+          const priced = await db.query(
+            `UPDATE calibers
+             SET price_per_kg = $1
+             WHERE id = $2 AND client_id = $3
+             RETURNING id, name, description, price_per_kg, is_active, period_id`,
+            [source.price_per_kg, row.id, clientId]
+          );
+          row.price_per_kg = priced.rows[0].price_per_kg;
+        }
+      }
+    } else {
+      await syncLinkedCaliberPrice(db, clientId, cleanPeriodId, cleanName, cleanPrice);
+    }
     await finishClientRequest(db, clientId, requestId, 'caliber', row);
     return row;
   });
@@ -305,6 +393,10 @@ async function updateCaliber({ id, clientId, name, description, price_per_kg, pr
   const fields = [];
   const values = [];
   let idx = 1;
+  const priceProvided = price_per_kg !== undefined || pricePerKg !== undefined;
+  const cleanPrice = priceProvided
+    ? normalizeOptionalPrice(price_per_kg !== undefined ? price_per_kg : pricePerKg)
+    : null;
 
   if (name !== undefined) {
     const cleanName = normalizeText(name, { required: true, field: 'name', max: 50 });
@@ -318,9 +410,9 @@ async function updateCaliber({ id, clientId, name, description, price_per_kg, pr
     values.push(normalizeText(description, { max: 1000 }));
   }
 
-  if (price_per_kg !== undefined || pricePerKg !== undefined) {
+  if (priceProvided) {
     fields.push(`price_per_kg = $${idx++}`);
-    values.push(normalizeOptionalPrice(price_per_kg !== undefined ? price_per_kg : pricePerKg));
+    values.push(cleanPrice);
   }
 
   if (!fields.length) {
@@ -331,15 +423,21 @@ async function updateCaliber({ id, clientId, name, description, price_per_kg, pr
 
   values.push(id);
   values.push(clientId);
-  const res = await pool.query(
-    `UPDATE calibers
-     SET ${fields.join(', ')}
-     WHERE id = $${idx}
-       AND client_id = $${idx + 1}
-     RETURNING id, name, description, price_per_kg, is_active, period_id`,
-    values
-  );
-  return res.rows[0] || null;
+  return withTenantTransaction(clientId, async (db) => {
+    const res = await db.query(
+      `UPDATE calibers
+       SET ${fields.join(', ')}
+       WHERE id = $${idx}
+         AND client_id = $${idx + 1}
+       RETURNING id, name, description, price_per_kg, is_active, period_id`,
+      values
+    );
+    const row = res.rows[0] || null;
+    if (row && priceProvided) {
+      await syncLinkedCaliberPrice(db, clientId, row.period_id, row.name, cleanPrice);
+    }
+    return row;
+  });
 }
 
 async function setCaliberActive({ id, clientId, isActive }) {

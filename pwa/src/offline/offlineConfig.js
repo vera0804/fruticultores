@@ -1,7 +1,7 @@
 /** Módulos del menú principal que deben operar sin conexión. */
 export const OFFLINE_MENU_LABELS = new Set([
   'Trabajadores',
-  'Registro de labores',
+  'Registro de jornadas',
   'Gastos',
   'Recepción de fruta',
 ]);

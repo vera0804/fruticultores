@@ -557,6 +557,65 @@ function isDiscardCaliber(caliber) {
   return foldedCaliberName(caliber?.name) === 'desecho';
 }
 
+const ASSOCIATE_RECEIPT_MERGE = {
+  'extra 1 feo': 'Roña Pequeña',
+  segunda: 'Roña Grande',
+  morado: 'Extra 1',
+};
+
+function addReceiptKg(left, right) {
+  if ((left == null || left === '') && (right == null || right === '')) return left ?? right ?? null;
+  return fromCents((cents(left) || 0) + (cents(right) || 0));
+}
+
+function addReceiptMoney(left, right) {
+  return fromCents((cents(left) || 0) + (cents(right) || 0));
+}
+
+function associateReceiptLines(lines) {
+  const grouped = [];
+  const byName = new Map();
+
+  function place(line) {
+    const key = foldedCaliberName(line.caliber_name);
+    const current = byName.get(key);
+    if (!current) {
+      const copy = { ...line };
+      grouped.push(copy);
+      byName.set(key, copy);
+      return copy;
+    }
+    const boxes = (Number(current.box_count) || 0) + (Number(line.box_count) || 0);
+    current.box_count = boxes > 0 ? boxes : current.box_count;
+    current.gross_kg = addReceiptKg(current.gross_kg, line.gross_kg);
+    current.tare_kg = addReceiptKg(current.tare_kg, line.tare_kg);
+    current.waste_kg = addReceiptKg(current.waste_kg, line.waste_kg);
+    current.kilos = addReceiptKg(current.kilos, line.kilos);
+    current.subtotal = addReceiptMoney(current.subtotal, line.subtotal);
+    current.iva = addReceiptMoney(current.iva, line.iva);
+    current.line_total = addReceiptMoney(current.line_total, line.line_total);
+    if ((cents(current.price_per_kg) || 0) !== (cents(line.price_per_kg) || 0)) {
+      const kilosCents = cents(current.kilos) || 0;
+      const subtotalCents = cents(current.subtotal) || 0;
+      current.price_per_kg = kilosCents > 0
+        ? fromCents(Math.round((subtotalCents * 100) / kilosCents))
+        : current.price_per_kg;
+    }
+    return current;
+  }
+
+  (lines || []).forEach((line) => {
+    if (ASSOCIATE_RECEIPT_MERGE[foldedCaliberName(line.caliber_name)]) return;
+    place(line);
+  });
+  (lines || []).forEach((line) => {
+    const target = ASSOCIATE_RECEIPT_MERGE[foldedCaliberName(line.caliber_name)];
+    if (!target) return;
+    place({ ...line, caliber_name: target });
+  });
+  return sortCalibers(grouped);
+}
+
 function receptionWasteCents(detail) {
   const stored = cents(detail?.waste_kg);
   if (stored != null) return stored;
@@ -1116,6 +1175,7 @@ async function getReceipt({ clientId, receiptId }) {
     ...header.rows[0],
     can_change: header.rows[0].voided !== true && !blocked.rows[0],
     lines: lines.rows,
+    associate_lines: associateReceiptLines(lines.rows),
   };
 }
 
@@ -1132,7 +1192,7 @@ async function receiptPdf({ clientId, receiptId }) {
     affiliation_withholding_cents: cents(receipt.affiliation_withholding) || 0,
     affiliation_balance_after_cents: cents(receipt.affiliation_balance_after),
     amount_payable_cents: cents(receipt.amount_payable),
-    lines: receipt.lines.map((line) => ({
+    lines: (receipt.associate_lines || receipt.lines).map((line) => ({
       caliber_name: line.caliber_name,
       box_count: line.box_count,
       gross_cents: cents(line.gross_kg),
@@ -1433,6 +1493,7 @@ module.exports = {
   lineAmounts,
   splitByWeight,
   applyReceptionWaste,
+  associateReceiptLines,
   paymentLines,
   listSelection,
   getLotForSelection,

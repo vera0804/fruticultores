@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { isTenantAdmin } from '../../layouts/dashboardMenuData.js';
 import { listAllWorkers } from '../../services/workers.js';
-import { getLaborEntriesMeta } from '../../services/laborEntries.js';
+import { getAttendanceMeta } from '../../services/attendanceImports.js';
+import { getAttendanceHourLines } from '../../services/attendanceImports.js';
 import {
   calculatePayrollSlip,
   getPayrollSlip,
@@ -165,10 +166,6 @@ export default function PayrollCalculationPage({ user }) {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-  const [receivesAguinaldo, setReceivesAguinaldo] = useState(true);
-  const [declaresCcss, setDeclaresCcss] = useState(true);
   const [fortnight, setFortnight] = useState('1');
   const [bonusAmount, setBonusAmount] = useState('');
   const [hourLines, setHourLines] = useState([]);
@@ -184,7 +181,6 @@ export default function PayrollCalculationPage({ user }) {
     () => workers.find((w) => w.id === workerId),
     [workers, workerId]
   );
-  const isFixed = selectedWorker?.worker_type === 'fijo';
   const hourGuide = fixedDayGuide(hourDate, holidays);
   const hourKindLocked = Boolean(hourGuide?.locked);
 
@@ -200,7 +196,7 @@ export default function PayrollCalculationPage({ user }) {
 
   const loadWorkers = useCallback(async () => {
     try {
-      const w = await listAllWorkers({ active: 'true', type: '' });
+      const w = await listAllWorkers({ active: 'true', type: 'fijo' });
       setWorkers(w || []);
     } catch {
       /* ignore; form still usable */
@@ -225,7 +221,7 @@ export default function PayrollCalculationPage({ user }) {
   }, [loadWorkers]);
 
   useEffect(() => {
-    getLaborEntriesMeta()
+    getAttendanceMeta()
       .then((meta) => setHolidays(Array.isArray(meta?.holidays) ? meta.holidays : []))
       .catch(() => setHolidays([]));
   }, []);
@@ -240,6 +236,26 @@ export default function PayrollCalculationPage({ user }) {
   useEffect(() => {
     loadSlips();
   }, [loadSlips]);
+
+  useEffect(() => {
+    if (!workerId || readOnly) {
+      setHourLines([]);
+      return undefined;
+    }
+    const { from, to } = quincenaRange(monthYm, fortnight);
+    if (!from || !to) return undefined;
+    let cancelled = false;
+    setHourLines([]);
+    getAttendanceHourLines({ worker_id: workerId, from_date: from, to_date: to })
+      .then((rows) => {
+        if (cancelled || !Array.isArray(rows) || !rows.length) return;
+        setHourLines(rows);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [workerId, monthYm, fortnight, readOnly]);
 
   function handleExportExcel() {
     return exportTableToExcel({
@@ -275,48 +291,33 @@ export default function PayrollCalculationPage({ user }) {
       setFormError('Seleccione un trabajador.');
       return;
     }
-    let period_from;
-    let period_to;
-    if (isFixed) {
-      const { from, to } = quincenaRange(monthYm, fortnight);
-      period_from = from;
-      period_to = to;
-      if (!period_from || !period_to) {
-        setFormError('Indique el mes y la quincena.');
-        return;
-      }
-    } else {
-      period_from = fromDate;
-      period_to = toDate;
-      if (!period_from || !period_to) {
-        setFormError('Indique fecha desde y hasta.');
-        return;
-      }
-      if (period_from > period_to) {
-        setFormError('La fecha desde no puede ser posterior a la fecha hasta.');
-        return;
-      }
+    if (selectedWorker?.worker_type !== 'fijo') {
+      setFormError('La planilla se calcula solo para trabajadores fijos.');
+      return;
     }
-    if (isFixed && (selectedWorker?.pay_rate == null || String(selectedWorker.pay_rate).trim() === '')) {
+    const { from: period_from, to: period_to } = quincenaRange(monthYm, fortnight);
+    if (!period_from || !period_to) {
+      setFormError('Indique el mes y la quincena.');
+      return;
+    }
+    if (selectedWorker?.pay_rate == null || String(selectedWorker.pay_rate).trim() === '') {
       setFormError('Defina el salario mensual en la ficha del trabajador fijo.');
+      return;
+    }
+    const bonus = bonusAmount.trim() === '' ? 0 : Number(String(bonusAmount).replace(',', '.'));
+    if (!Number.isFinite(bonus) || bonus < 0) {
+      setFormError('El bono debe ser un monto mayor o igual a cero.');
       return;
     }
     const payload = {
       worker_id: workerId,
       period_from,
       period_to,
-      receives_aguinaldo: isFixed ? true : receivesAguinaldo,
-      declares_ccss: isFixed ? true : declaresCcss,
+      receives_aguinaldo: true,
+      declares_ccss: true,
+      bonus_amount: bonus,
+      hour_lines: hourLines,
     };
-    if (isFixed) {
-      const bonus = bonusAmount.trim() === '' ? 0 : Number(String(bonusAmount).replace(',', '.'));
-      if (!Number.isFinite(bonus) || bonus < 0) {
-        setFormError('El bono debe ser un monto mayor o igual a cero.');
-        return;
-      }
-      payload.bonus_amount = bonus;
-      payload.hour_lines = hourLines;
-    }
     setSaving(true);
     try {
       await calculatePayrollSlip(payload);
@@ -384,10 +385,9 @@ export default function PayrollCalculationPage({ user }) {
       <section className="rounded-2xl border border-white/50 bg-white/90 p-5 text-slate-800 shadow">
         <h3 className="text-base font-semibold text-lime-800">Calcular planilla</h3>
         <p className="mt-1 max-w-3xl text-sm text-slate-600">
-          Trabajador <strong>fijo</strong>: quincena con el salario vigente de su ficha. La base es medio mes
-          si el mismo salario cubre todos los días; si entra, sale o cambia a mitad, se parte en tramos.
-          Las deducciones y la renta salen del bruto de la quincena. <strong>Ocasional</strong>: la suma de
-          las horas por la tarifa de cada labor del periodo.
+          Este cálculo es solo para trabajadores fijos. La quincena usa el salario vigente de su ficha.
+          La base es medio mes si el mismo salario cubre todos los días; si entra, sale o cambia a mitad, se parte en tramos.
+          Las deducciones y la renta salen del bruto de la quincena. El pago del ocasional sale del registro de jornadas.
         </p>
 
         <form onSubmit={handleCalculate} className="mt-4 grid max-w-2xl grid-cols-1 gap-3 md:grid-cols-2">
@@ -402,14 +402,13 @@ export default function PayrollCalculationPage({ user }) {
               <option value="">Seleccione…</option>
               {workers.map((w) => (
                 <option key={w.id} value={w.id}>
-                  {[w.first_name, w.last_name_1, w.last_name_2].filter(Boolean).join(' ')} ({w.worker_type})
+                  {[w.first_name, w.last_name_1, w.last_name_2].filter(Boolean).join(' ')}
                 </option>
               ))}
             </select>
           </label>
 
-          {isFixed ? (
-            <>
+          <>
               <label className="text-sm">
                 <span className="mb-1 block font-medium">Mes *</span>
                 <input
@@ -507,64 +506,12 @@ export default function PayrollCalculationPage({ user }) {
                   </ul>
                 ) : null}
               </div>
-            </>
-          ) : (
-            <>
-              <label className="text-sm">
-                <span className="mb-1 block font-medium">Periodo — desde *</span>
-                <input
-                  type="date"
-                  value={fromDate}
-                  onChange={(e) => setFromDate(e.target.value)}
-                  disabled={saving || readOnly}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2"
-                />
-              </label>
-              <label className="text-sm">
-                <span className="mb-1 block font-medium">Periodo — hasta *</span>
-                <input
-                  type="date"
-                  value={toDate}
-                  onChange={(e) => setToDate(e.target.value)}
-                  disabled={saving || readOnly}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2"
-                />
-              </label>
-            </>
-          )}
+          </>
 
-          {isFixed ? (
             <p className="text-sm text-slate-700 md:col-span-2">
               El salario mensual ya incluye 10 horas de lunes a jueves y 8 el viernes. En feriado obligatorio o descanso
               se suman 8 horas ordinarias. El aguinaldo es un apartado y no se resta del neto.
             </p>
-          ) : null}
-
-          {!isFixed ? (
-          <>
-          <label className="inline-flex items-center gap-2 text-sm md:col-span-2">
-            <input
-              type="checkbox"
-              checked={receivesAguinaldo}
-              onChange={(e) => setReceivesAguinaldo(e.target.checked)}
-              disabled={saving || readOnly}
-              className="h-4 w-4 rounded border-slate-300"
-            />
-            Recibe aguinaldo (provisión 1/12 del bruto del periodo)
-          </label>
-
-          <label className="inline-flex items-center gap-2 text-sm md:col-span-2">
-            <input
-              type="checkbox"
-              checked={declaresCcss}
-              onChange={(e) => setDeclaresCcss(e.target.checked)}
-              disabled={saving || readOnly}
-              className="h-4 w-4 rounded border-slate-300"
-            />
-            Se declara en CCSS (requiere regla vigente en &quot;Detalles de pagos de nómina&quot;)
-          </label>
-          </>
-          ) : null}
 
           {formError ? <p className="text-sm text-rose-700 md:col-span-2">{formError}</p> : null}
 

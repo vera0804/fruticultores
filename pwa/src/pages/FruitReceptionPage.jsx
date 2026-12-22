@@ -248,34 +248,27 @@ function printReceptionElement(element, title, layout = 'ticket') {
     doc.open();
     const base = window.location.origin;
     const safeTitle = String(title || 'Recepción de fruta').replace(/[<>]/g, '');
-    const style = layout === 'label'
-      ? `@page { size: 100mm 150mm; margin: 0; }
+    const style = `@page { size: 80mm auto; margin: 0; }
     * { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; background: #fff; color: #000; }
-    body { font: 16px/1.4 Arial, sans-serif; }
-    .general-label {
-      width: 100mm;
-      min-height: 150mm;
-      margin: 0;
-      padding: 6mm;
-      background: #fff;
-      color: #000;
-    }`
-      : `* { box-sizing: border-box; }
-    html, body { margin: 0; padding: 0; background: #fff; color: #000; }
     body { font: 11px/1.35 Arial, sans-serif; }
-    .ticket {
-      width: 80mm;
-      margin: 0;
-      padding: 4mm;
+    .ticket, .general-label {
+      width: 72mm;
+      margin: 0 auto;
+      padding: 2mm 1.5mm;
       background: #fff;
       color: #000;
+      overflow: hidden;
+    }
+    ${layout === 'label'
+      ? `.general-label { font-size: 13px; line-height: 1.35; }`
+      : `.ticket {
       font-size: 11px;
       line-height: 1.35;
       break-after: page;
       page-break-after: always;
     }
-    .ticket:last-child { break-after: auto; page-break-after: auto; }`;
+    .ticket:last-child { break-after: auto; page-break-after: auto; }`}`;
     doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><base href="${base}/"><title>${safeTitle}</title><style>
     ${style}
   </style></head><body>${element.innerHTML}</body></html>`);
@@ -319,7 +312,7 @@ function TicketRow({ label, value, wide = false }) {
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', marginTop: wide ? '1.5mm' : 0 }}>
       <span>{label}</span>
-      <strong style={{ textAlign: 'right', maxWidth: wide ? '58mm' : '42mm', fontWeight: 700 }}>{value}</strong>
+      <strong style={{ textAlign: 'right', maxWidth: '34mm', fontWeight: 700 }}>{value}</strong>
     </div>
   );
 }
@@ -369,26 +362,29 @@ function ReceptionDocument({ reception, printRequest, labelsOnly = false }) {
     ? `${reception.associate_name} · ${reception.associate_id_number}`
     : reception.associate_name;
   const ticketStyle = {
-    width: '80mm',
+    width: '72mm',
     boxSizing: 'border-box',
-    padding: '4mm',
+    margin: '0 auto',
+    padding: '2mm 1.5mm',
     background: '#fff',
     color: '#000',
     fontFamily: 'Arial, sans-serif',
     fontSize: '11px',
     lineHeight: 1.35,
+    overflow: 'hidden',
   };
   const centerStyle = { margin: 0, textAlign: 'center', fontSize: '11px', lineHeight: 1.35, fontWeight: 700 };
   const labelStyle = {
-    width: '100mm',
-    minHeight: '150mm',
+    width: '72mm',
     boxSizing: 'border-box',
-    padding: '6mm',
+    margin: '0 auto',
+    padding: '2mm 1.5mm',
     background: '#fff',
     color: '#000',
     fontFamily: 'Arial, sans-serif',
-    fontSize: '16px',
-    lineHeight: 1.4,
+    fontSize: '13px',
+    lineHeight: 1.35,
+    overflow: 'hidden',
   };
 
   function copy(title, signature) {
@@ -444,9 +440,9 @@ function ReceptionDocument({ reception, printRequest, labelsOnly = false }) {
       <p className={`mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 ${labelsOnly ? '' : 'mt-4'}`}>Etiqueta general</p>
       <div ref={labelsRef}>
         <article className="general-label" style={labelStyle}>
-          <p style={{ margin: 0, textAlign: 'center', fontSize: '14px' }}>{reception.organization_name}</p>
-          <p style={{ margin: '2mm 0 0', textAlign: 'center', fontSize: '18px', fontWeight: 700 }}>Etiqueta de recepción</p>
-          <p style={{ margin: '4mm 0 1mm', textAlign: 'center', fontSize: '28px', fontWeight: 700, lineHeight: 1.1 }}>{reception.lot_number}</p>
+          <p style={{ margin: 0, textAlign: 'center', fontSize: '12px' }}>{reception.organization_name}</p>
+          <p style={{ margin: '2mm 0 0', textAlign: 'center', fontSize: '14px', fontWeight: 700 }}>Etiqueta de recepción</p>
+          <p style={{ margin: '3mm 0 1mm', textAlign: 'center', fontSize: '22px', fontWeight: 700, lineHeight: 1.1 }}>{reception.lot_number}</p>
           {reception.pending ? <p style={{ margin: 0, textAlign: 'center', fontSize: '14px' }}>Número temporal</p> : null}
           <div style={{ borderTop: '2px solid #000', margin: '4mm 0' }} />
           <TicketRow wide label="Fecha y hora" value={when} />

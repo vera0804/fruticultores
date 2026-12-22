@@ -4,6 +4,8 @@ export const DASHBOARD_MENU_STORAGE_KEY = 'wardi.dashboard.menu';
 export const LEGACY_MENU_LABEL_MAP = {
   Fincas: 'Asociados',
   Lotes: 'Asociados',
+  'Registro de labores': 'Registro de jornadas',
+  'Jornadas del reloj': 'Registro de jornadas',
 };
 
 export function normalizeDashboardMenuLabel(label) {
@@ -25,7 +27,8 @@ export const MENU_ITEMS = [
   { label: 'Compras', icon: 'purchases' },
   { label: 'Unidades de transporte', icon: 'transport' },
   { label: 'Trabajadores', icon: 'workers' },
-  { label: 'Registro de labores', icon: 'tasks' },
+  { label: 'Registro de jornadas', icon: 'calendar' },
+  { label: 'Previsiones de aguinaldo', icon: 'payroll' },
   { label: 'Activos', icon: 'assets' },
   { label: 'Gastos', icon: 'expenses' },
   { label: 'Planilla', icon: 'payroll' },
@@ -121,6 +124,11 @@ export function canAccessEstadisticas(user) {
 
 /** Planilla y aguinaldos. */
 export function canAccessPlanilla(user) {
+  return canViewOrganization(user);
+}
+
+/** Previsión de aguinaldo: consulta para la organización. El pago lo hace el administrador. */
+export function canAccessAguinaldo(user) {
   return canViewOrganization(user);
 }
 

@@ -49,6 +49,14 @@ function hoursLabel(row) {
   return unit ? `${shown} ${unit}` : shown;
 }
 
+function laborPayKindLabel(kind) {
+  if (kind === 'extra') return 'Extra 1,5';
+  if (kind === 'feriado') return 'Feriado 2';
+  if (kind === 'extra_feriado') return 'Extra en feriado 3';
+  if (kind === 'ordinaria') return 'Ordinaria';
+  return '';
+}
+
 function historyNote(row) {
   const parts = [];
   if (row?.labor_type_name) parts.push(row.labor_type_name);
@@ -281,7 +289,7 @@ export default function LaborEntriesPage({ user }) {
         <div>
           <h3 className="text-base font-semibold text-lime-800">Registro de labores</h3>
           <p className="text-sm text-slate-600">
-            Horas de trabajadores ocasionales en la asociación. El trabajador fijo se paga con el salario de la planilla.
+            Horas de trabajadores ocasionales. De lunes a jueves las primeras 10 son ordinarias y el resto va a 1,5. El viernes el tope es 8. El feriado obligatorio se paga a 2 y las extras de ese día a 3. El trabajador fijo se paga con el salario de la planilla.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -394,7 +402,12 @@ export default function LaborEntriesPage({ user }) {
                   {workerName(row)}
                   {historyNote(row) ? <p className="text-xs text-slate-500">{historyNote(row)}</p> : null}
                 </td>
-                <td className="px-3 py-2">{hoursLabel(row)}</td>
+                <td className="px-3 py-2">
+                  {hoursLabel(row)}
+                  {laborPayKindLabel(row.pay_kind) ? (
+                    <p className="text-xs text-slate-500">{laborPayKindLabel(row.pay_kind)}</p>
+                  ) : null}
+                </td>
                 <td className="px-3 py-2">{money(row.rate_applied)}</td>
                 <td className="px-3 py-2">{money(row.amount)}</td>
                 <td className="px-3 py-2">{row.notes || '—'}</td>

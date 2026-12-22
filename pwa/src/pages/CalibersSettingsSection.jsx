@@ -33,6 +33,23 @@ function draftFromRow(row) {
   };
 }
 
+function foldCaliberName(name) {
+  return String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+function linkedPriceName(name) {
+  const key = foldCaliberName(name);
+  const pairs = {
+    'extra 1 feo': 'rona pequena',
+    'rona pequena': 'extra 1 feo',
+    segunda: 'rona grande',
+    'rona grande': 'segunda',
+    morado: 'extra 1',
+    'extra 1': 'morado',
+  };
+  return pairs[key] || null;
+}
+
 function samePrice(left, right) {
   const a = String(left ?? '').trim();
   const b = String(right ?? '').trim();
@@ -454,10 +471,25 @@ export default function CalibersSettingsSection() {
         const base = draftFromRow(row);
         return { ...base, base, periodId: selectedPeriodId };
       })();
-      return {
+      const next = {
         ...prev,
         [id]: { ...current, [field]: value },
       };
+      if (field === 'price_per_kg') {
+        const row = calibers.find((item) => item.id === id);
+        const pairName = linkedPriceName(row?.name || current.name);
+        const pair = pairName
+          ? calibers.find((item) => foldCaliberName(item.name) === pairName && String(item.period_id) === String(selectedPeriodId))
+          : null;
+        if (pair) {
+          const pairCurrent = next[pair.id] || (() => {
+            const base = draftFromRow(pair);
+            return { ...base, base, periodId: selectedPeriodId };
+          })();
+          next[pair.id] = { ...pairCurrent, price_per_kg: value };
+        }
+      }
+      return next;
     });
   }
 
@@ -714,7 +746,7 @@ export default function CalibersSettingsSection() {
               </h4>
               <p className="text-xs text-slate-600">
                 {selectedFruit?.is_system
-                  ? 'Escriba el precio y la descripción en la tabla y pulse Guardar cambios. Quite los que no usará en este período. Si quiere devolver uno, elíjalo entre los sugeridos.'
+                  ? 'Escriba el precio y la descripción en la tabla y pulse Guardar cambios. Roña pequeña queda con el precio de Extra 1 feo, Roña grande con el de Segunda y Extra 1 con el de Morado. Quite los que no usará en este período. Si quiere devolver uno, elíjalo entre los sugeridos.'
                   : 'Escriba el precio y la descripción en la tabla y pulse Guardar cambios. Estos calibres aplican solo dentro de esas fechas.'}
               </p>
             </div>

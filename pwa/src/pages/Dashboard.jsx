@@ -24,7 +24,8 @@ import AssociatesPage from './AssociatesPage.jsx';
 import CustomersPage from './CustomersPage.jsx';
 import HarvestEstimatesPage from './HarvestEstimatesPage.jsx';
 import WorkersPage from './WorkersPage.jsx';
-import LaborEntriesPage from './LaborEntriesPage.jsx';
+import AttendanceImportPage from './AttendanceImportPage.jsx';
+import AguinaldoForecastPage from './AguinaldoForecastPage.jsx';
 import CalibersSettingsSection from './CalibersSettingsSection.jsx';
 import ProductsSettingsSection from './ProductsSettingsSection.jsx';
 import AffiliationFeesSettingsSection from './AffiliationFeesSettingsSection.jsx';
@@ -202,9 +203,13 @@ export default function Dashboard() {
               <OfflineModuleGate menuLabel="Inventario">
                 <InventoryPage user={user} />
               </OfflineModuleGate>
-            ) : activeMenu === 'Registro de labores' ? (
-              <OfflineModuleGate menuLabel="Registro de labores">
-                <LaborEntriesPage user={user} />
+            ) : activeMenu === 'Registro de jornadas' ? (
+              <OfflineModuleGate menuLabel="Registro de jornadas">
+                <AttendanceImportPage user={user} />
+              </OfflineModuleGate>
+            ) : activeMenu === 'Previsiones de aguinaldo' ? (
+              <OfflineModuleGate menuLabel="Previsiones de aguinaldo">
+                <AguinaldoForecastPage user={user} />
               </OfflineModuleGate>
             ) : activeMenu === 'Planilla' ? (
               <OfflineModuleGate menuLabel="Planilla">
